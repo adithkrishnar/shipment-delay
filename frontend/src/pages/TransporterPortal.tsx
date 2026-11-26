@@ -100,7 +100,7 @@ export default function TransporterPortal() {
                 destinationFacility: s.destination || "Destination Facility",
                 carrierId: "CARRIER-B",
                 carrierName: s.carrier || carrierName,
-                customer: s.company_name,
+                customer: s.receiver_company_name || s.consignee_name || "Chennai Central Distribution",
                 serviceLevel: "express" as const,
                 transportModes: [s.transport_mode?.toLowerCase() || "road"],
                 plannedDelivery: s.planned_delivery,
@@ -470,6 +470,20 @@ export default function TransporterPortal() {
     }
   };
 
+  const handleMarkArrived = async (shipment: Shipment) => {
+    try {
+      await updateAssignmentAction(Number(shipment.id), { action: "MARK_ARRIVED" });
+      triggerAlert({
+        title: "Gate Arrival Recorded",
+        message: `Arrival recorded for ${shipment.reference} at destination facility gate. Ready for receiver goods-inward inspection.`,
+        severity: "healthy",
+      });
+      handleRefresh();
+    } catch (err: any) {
+      alert(err.response?.data?.detail || err.message || "Failed to mark arrival");
+    }
+  };
+
   return (
     <div
       className="page animate-fade transporter-portal-page"
@@ -580,6 +594,7 @@ export default function TransporterPortal() {
             onOpenReportModal={(s) => handleOpenReportModal(s)}
             onOpenDelayModal={(s) => handleOpenDelayModal(s)}
             onAcceptAssignment={handleAcceptAssignment}
+            onMarkArrived={handleMarkArrived}
             approvedActionIds={approvedActionIds}
           />
         </section>

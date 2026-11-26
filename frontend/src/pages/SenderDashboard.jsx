@@ -826,9 +826,11 @@ export default function SenderDashboard({ company, user }) {
                   style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-base)', border: '1px solid var(--border-default)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }}
                 >
                   <option value="">-- Select Recipient Company --</option>
-                  {allCompanies.filter(c => c.id !== company?.id).map(c => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
+                  {allCompanies
+                    .filter(c => c.id !== company?.id && !c.name.toLowerCase().includes('express logistics') && !c.name.toLowerCase().includes('fleetways'))
+                    .map(c => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
                 </select>
               </div>
 

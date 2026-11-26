@@ -513,6 +513,13 @@ def ensure_bengaluru_chennai_corridor(db: Session):
         db.add(wh_chn)
         db.flush()
 
+    # Upstream Backup Warehouse for Chennai Central Distribution (Emergency Buffer for Stock Transfers)
+    wh_hosur = db.query(Warehouse).filter(Warehouse.company_id == comp_c.id, Warehouse.name.ilike("%Hosur%")).first()
+    if not wh_hosur:
+        wh_hosur = Warehouse(company_id=comp_c.id, name="Hosur Regional Hub", region="Tamil Nadu / South")
+        db.add(wh_hosur)
+        db.flush()
+
     # Products
     prod_a = db.query(Product).filter(Product.company_id == comp_a.id, Product.external_product_id == "SKU-BLR-101").first()
     if not prod_a:
@@ -569,6 +576,23 @@ def ensure_bengaluru_chennai_corridor(db: Session):
             inventory_level=85.0
         )
         db.add(inv_c)
+        db.flush()
+
+    # Emergency buffer inventory at Hosur Regional Hub (200 units available for mitigation transfers)
+    inv_hosur = db.query(InventoryRecord).filter(
+        InventoryRecord.company_id == comp_c.id,
+        InventoryRecord.warehouse_id == wh_hosur.id,
+        InventoryRecord.product_id == prod_c.id
+    ).first()
+    if not inv_hosur:
+        inv_hosur = InventoryRecord(
+            company_id=comp_c.id,
+            warehouse_id=wh_hosur.id,
+            product_id=prod_c.id,
+            date=today,
+            inventory_level=200.0
+        )
+        db.add(inv_hosur)
         db.flush()
 
     # 30-Day Sales Demand Baseline for Company C (expected daily demand: 50 units/day)
@@ -800,6 +824,240 @@ def ensure_bengaluru_chennai_corridor(db: Session):
         ))
         db.flush()
 
+    # Pre-Seeded Delayed Multi-Leg Shipment: SH-BLR-2026-0003 (Qty: 300 u, +16h Delay)
+    s_blr3 = db.query(Shipment).filter(
+        (Shipment.id == 1) | (Shipment.external_shipment_id == "SH-BLR-2026-0003")
+    ).first()
+    if not s_blr3:
+        s_blr3 = Shipment(
+            id=1,
+            company_id=comp_a.id,
+            receiver_company_id=comp_c.id,
+            destination_warehouse_id=wh_chn.id,
+            product_id=prod_a.id,
+            supplier_id=sup_c.id if sup_c else None,
+            external_shipment_id="SH-BLR-2026-0003",
+            origin="Bengaluru Electronic City Plant, Karnataka",
+            destination="Chennai Central DC, Tamil Nadu",
+            carrier="Karnataka-Tamil Nadu Express Logistics",
+            transport_mode="ROAD",
+            transporter_org_id=carrier_b.id,
+            assignment_status="DELAYED",
+            order_date=today - timedelta(days=2),
+            planned_delivery=today + timedelta(days=1),
+            current_eta=today + timedelta(days=1),
+            distance_km=360.0,
+            weight_kg=450.0,
+            quantity=300.0
+        )
+        db.add(s_blr3)
+        db.flush()
+    else:
+        s_blr3.company_id = comp_a.id
+        s_blr3.receiver_company_id = comp_c.id
+        s_blr3.destination_warehouse_id = wh_chn.id
+        s_blr3.product_id = prod_a.id
+        s_blr3.carrier = "Karnataka-Tamil Nadu Express Logistics"
+        s_blr3.transporter_org_id = carrier_b.id
+        s_blr3.destination = "Chennai Central DC, Tamil Nadu"
+        s_blr3.assignment_status = "DELAYED"
+        s_blr3.actual_delivery = None
+        s_blr3.quantity = 300.0
+        db.flush()
+
+    db.query(ShipmentLeg).filter(ShipmentLeg.shipment_id == s_blr3.id).delete(synchronize_session=False)
+    db.query(ShipmentDelay).filter(ShipmentDelay.shipment_id == s_blr3.id).delete(synchronize_session=False)
+    db.query(DisruptionReport).filter(DisruptionReport.shipment_id == s_blr3.id).delete(synchronize_session=False)
+    db.flush()
+
+    dep_dt3 = datetime.combine(today - timedelta(days=2), datetime.min.time()) + timedelta(hours=9)
+    legs_blr3 = [
+        ShipmentLeg(
+            id=9170,
+            shipment_id=s_blr3.id,
+            sequence=1,
+            mode="ROAD",
+            origin="Bengaluru Electronic City Plant, Karnataka",
+            destination="Intermediate Terminal (First-Mile Pickup & Consolidation)",
+            carrier_name="Apex Logistics Express",
+            distance_km=45.0,
+            expected_duration_hrs=2.0,
+            delay_hours=4.0,
+            status="DELAYED",
+            scheduled_departure=dep_dt3,
+            scheduled_arrival=dep_dt3 + timedelta(hours=6),
+        ),
+        ShipmentLeg(
+            id=9171,
+            shipment_id=s_blr3.id,
+            sequence=2,
+            mode="ROAD",
+            origin="Origin Hub (ROAD)",
+            destination="Destination Hub (ROAD)",
+            carrier_name="Karnataka-Tamil Nadu Express Logistics",
+            distance_km=280.0,
+            expected_duration_hrs=6.0,
+            delay_hours=4.0,
+            status="DELAYED",
+            scheduled_departure=dep_dt3 + timedelta(hours=6),
+            scheduled_arrival=dep_dt3 + timedelta(hours=16),
+        ),
+        ShipmentLeg(
+            id=9172,
+            shipment_id=s_blr3.id,
+            sequence=3,
+            mode="ROAD",
+            origin="Terminal Hub (Last-Mile Delivery to Plant)",
+            destination="Chennai Central DC, Tamil Nadu",
+            carrier_name="City Delivery Couriers",
+            distance_km=35.0,
+            expected_duration_hrs=1.5,
+            delay_hours=8.0,
+            status="DELAYED",
+            scheduled_departure=dep_dt3 + timedelta(hours=16),
+            scheduled_arrival=dep_dt3 + timedelta(hours=25, minutes=30),
+        )
+    ]
+    db.add_all(legs_blr3)
+
+    db.add(ShipmentDelay(
+        id=32,
+        shipment_id=s_blr3.id,
+        transporter_org_id=carrier_b.id,
+        previous_eta=dep_dt3 + timedelta(hours=24),
+        new_eta=dep_dt3 + timedelta(hours=40),
+        delay_hours=16.0,
+        reason="Vehicle breakdown",
+        notes="Mechanical breakdown on transit route. Secondary trailer dispatched."
+    ))
+    db.add(DisruptionReport(
+        id=54,
+        leg_id=9172,
+        shipment_id=s_blr3.id,
+        delay_hours=16.0,
+        disruption_reason="Vehicle breakdown",
+        status="SUBMITTED",
+        notes="Vehicle breakdown reported on highway corridor."
+    ))
+    db.flush()
+
+    # Pre-Seeded Delayed Multi-Leg Shipment: SH-GLR-2026-0004 (Qty: 600 u, +4h Delay)
+    s_blr4 = db.query(Shipment).filter(
+        (Shipment.id == 2) | (Shipment.external_shipment_id == "SH-GLR-2026-0004")
+    ).first()
+    if not s_blr4:
+        s_blr4 = Shipment(
+            id=2,
+            company_id=comp_a.id,
+            receiver_company_id=comp_c.id,
+            destination_warehouse_id=wh_chn.id,
+            product_id=prod_a.id,
+            supplier_id=sup_c.id if sup_c else None,
+            external_shipment_id="SH-GLR-2026-0004",
+            origin="Bengaluru Electronic City Plant, Karnataka",
+            destination="Chennai Central DC, Tamil Nadu",
+            carrier="Karnataka-Tamil Nadu Express Logistics",
+            transport_mode="ROAD",
+            transporter_org_id=carrier_b.id,
+            assignment_status="DELAYED",
+            order_date=today - timedelta(days=1),
+            planned_delivery=today + timedelta(days=4),
+            current_eta=today + timedelta(days=4),
+            distance_km=360.0,
+            weight_kg=450.0,
+            quantity=600.0
+        )
+        db.add(s_blr4)
+        db.flush()
+    else:
+        s_blr4.company_id = comp_a.id
+        s_blr4.receiver_company_id = comp_c.id
+        s_blr4.destination_warehouse_id = wh_chn.id
+        s_blr4.product_id = prod_a.id
+        s_blr4.carrier = "Karnataka-Tamil Nadu Express Logistics"
+        s_blr4.transporter_org_id = carrier_b.id
+        s_blr4.destination = "Chennai Central DC, Tamil Nadu"
+        s_blr4.assignment_status = "DELAYED"
+        s_blr4.actual_delivery = None
+        s_blr4.quantity = 600.0
+        db.flush()
+
+    db.query(ShipmentLeg).filter(ShipmentLeg.shipment_id == s_blr4.id).delete(synchronize_session=False)
+    db.query(ShipmentDelay).filter(ShipmentDelay.shipment_id == s_blr4.id).delete(synchronize_session=False)
+    db.query(DisruptionReport).filter(DisruptionReport.shipment_id == s_blr4.id).delete(synchronize_session=False)
+    db.flush()
+
+    dep_dt4 = datetime.combine(today - timedelta(days=1), datetime.min.time()) + timedelta(hours=6)
+    legs_blr4 = [
+        ShipmentLeg(
+            id=9173,
+            shipment_id=s_blr4.id,
+            sequence=1,
+            mode="ROAD",
+            origin="Bengaluru Electronic City Plant, Karnataka",
+            destination="Intermediate Terminal (First-Mile Pickup & Consolidation)",
+            carrier_name="Apex Logistics Express",
+            distance_km=45.0,
+            expected_duration_hrs=2.0,
+            delay_hours=4.0,
+            status="DELAYED",
+            scheduled_departure=dep_dt4,
+            scheduled_arrival=dep_dt4 + timedelta(hours=6),
+        ),
+        ShipmentLeg(
+            id=9174,
+            shipment_id=s_blr4.id,
+            sequence=2,
+            mode="ROAD",
+            origin="Origin Hub (ROAD)",
+            destination="Destination Hub (ROAD)",
+            carrier_name="Karnataka-Tamil Nadu Express Logistics",
+            distance_km=280.0,
+            expected_duration_hrs=6.0,
+            delay_hours=0.0,
+            status="IN_TRANSIT",
+            scheduled_departure=dep_dt4 + timedelta(hours=6),
+            scheduled_arrival=dep_dt4 + timedelta(hours=12),
+        ),
+        ShipmentLeg(
+            id=9175,
+            shipment_id=s_blr4.id,
+            sequence=3,
+            mode="ROAD",
+            origin="Terminal Hub (Last-Mile Delivery to Plant)",
+            destination="Chennai Central DC, Tamil Nadu",
+            carrier_name="City Delivery Couriers",
+            distance_km=35.0,
+            expected_duration_hrs=1.5,
+            delay_hours=0.0,
+            status="SCHEDULED",
+            scheduled_departure=dep_dt4 + timedelta(hours=12),
+            scheduled_arrival=dep_dt4 + timedelta(hours=13, minutes=30),
+        )
+    ]
+    db.add_all(legs_blr4)
+
+    db.add(ShipmentDelay(
+        id=33,
+        shipment_id=s_blr4.id,
+        transporter_org_id=carrier_b.id,
+        previous_eta=dep_dt4 + timedelta(hours=24),
+        new_eta=dep_dt4 + timedelta(hours=28),
+        delay_hours=4.0,
+        reason="TRAFFIC_CONGESTION",
+        notes="Toll gate congestion and heavy traffic on Bangalore-Hosur highway."
+    ))
+    db.add(DisruptionReport(
+        id=55,
+        leg_id=9173,
+        shipment_id=s_blr4.id,
+        delay_hours=4.0,
+        disruption_reason="TRAFFIC_CONGESTION",
+        status="SUBMITTED",
+        notes="First mile highway traffic congestion."
+    ))
+    db.flush()
+
 
 def reset_benchmark_corridor(db: Session) -> Dict[str, Any]:
     """
@@ -828,7 +1086,7 @@ def reset_benchmark_corridor(db: Session) -> Dict[str, Any]:
     wh_chn = db.query(Warehouse).filter(Warehouse.company_id == comp_c.id, Warehouse.name == "Chennai Central DC").first() if comp_c else None
     prod_c = db.query(Product).filter(Product.company_id == comp_c.id, Product.external_product_id == "SKU-BLR-101").first() if comp_c else None
 
-    # 1. Reset Inventory at Chennai Central DC to exactly 85.0 units
+    # 1. Reset Inventory at Chennai Central DC to exactly 85.0 units, and Hosur Hub to 200.0 units
     if comp_c and wh_chn and prod_c:
         # Clean any errant/duplicate cross-tenant product records
         db.query(InventoryRecord).filter(
@@ -853,6 +1111,26 @@ def reset_benchmark_corridor(db: Session) -> Dict[str, Any]:
                 inventory_level=85.0
             )
             db.add(inv)
+
+        # Reset Hosur Regional Hub inventory to 200.0 units
+        wh_hosur = db.query(Warehouse).filter(Warehouse.company_id == comp_c.id, Warehouse.name.ilike("%Hosur%")).first()
+        if wh_hosur:
+            inv_h = db.query(InventoryRecord).filter(
+                InventoryRecord.company_id == comp_c.id,
+                InventoryRecord.warehouse_id == wh_hosur.id,
+                InventoryRecord.product_id == prod_c.id
+            ).first()
+            if inv_h:
+                inv_h.inventory_level = 200.0
+                inv_h.date = date.today()
+            else:
+                db.add(InventoryRecord(
+                    company_id=comp_c.id,
+                    warehouse_id=wh_hosur.id,
+                    product_id=prod_c.id,
+                    date=date.today(),
+                    inventory_level=200.0
+                ))
 
         # Ensure sales demand averages 50 units/day
         sales = db.query(Sale).filter(Sale.company_id == comp_c.id, Sale.product_id == prod_c.id).all()
@@ -889,12 +1167,42 @@ def reset_benchmark_corridor(db: Session) -> Dict[str, Any]:
             db.query(DisruptionReport).filter(DisruptionReport.shipment_id.in_(demo_shipment_ids)).delete(synchronize_session=False)
             db.query(ShipmentDelay).filter(ShipmentDelay.shipment_id.in_(demo_shipment_ids)).delete(synchronize_session=False)
             db.query(Alert).filter(Alert.entity_id.in_(demo_shipment_ids)).delete(synchronize_session=False)
-        db.query(ActionApproval).filter(ActionApproval.action_id.like("%SH-BLR-2026-0001%")).delete(synchronize_session=False)
+        db.query(ActionApproval).filter(
+            (ActionApproval.company_id == comp_c.id) |
+            (ActionApproval.action_id.like("%SH-BLR-%")) |
+            (ActionApproval.action_id.like("%SH-GLR-%")) |
+            (ActionApproval.action_id.like("DIS-%"))
+        ).delete(synchronize_session=False)
+
+    # 3. Reset Benchmark Shipments SH-BLR-2026-0002, 0003, 0004 to active transit
+    s_blr2 = db.query(Shipment).filter(Shipment.external_shipment_id == "SH-BLR-2026-0002").first()
+    if s_blr2:
+        s_blr2.assignment_status = "DELAYED"
+        s_blr2.actual_delivery = None
+        s_blr2.receiver_company_id = comp_c.id
+        s_blr2.destination_warehouse_id = wh_chn.id
+        s_blr2.quantity = 100.0
+
+    s_blr3 = db.query(Shipment).filter(Shipment.external_shipment_id == "SH-BLR-2026-0003").first()
+    if s_blr3:
+        s_blr3.assignment_status = "DELAYED"
+        s_blr3.actual_delivery = None
+        s_blr3.receiver_company_id = comp_c.id
+        s_blr3.destination_warehouse_id = wh_chn.id
+        s_blr3.quantity = 300.0
+
+    s_blr4 = db.query(Shipment).filter(Shipment.external_shipment_id == "SH-GLR-2026-0004").first()
+    if s_blr4:
+        s_blr4.assignment_status = "DELAYED"
+        s_blr4.actual_delivery = None
+        s_blr4.receiver_company_id = comp_c.id
+        s_blr4.destination_warehouse_id = wh_chn.id
+        s_blr4.quantity = 600.0
 
         # Remove temporary auto-generated test shipments from previous test runs, leaving clean benchmark
         temp_ships = db.query(Shipment).filter(
-            Shipment.external_shipment_id.like("SH-BLR-%"),
-            Shipment.external_shipment_id.notin_(["SH-BLR-2026-0001", "SH-BLR-2026-0002"])
+            Shipment.external_shipment_id.like("SH-%"),
+            Shipment.external_shipment_id.notin_(["SH-BLR-2026-0001", "SH-BLR-2026-0002", "SH-BLR-2026-0003", "SH-GLR-2026-0004"])
         ).all()
         for ts in temp_ships:
             db.query(ShipmentLeg).filter(ShipmentLeg.shipment_id == ts.id).delete(synchronize_session=False)

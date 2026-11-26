@@ -203,10 +203,13 @@ def get_assigned_shipments(
     result = []
     for s in shipments:
         legs = ensure_shipment_legs(db, s)
+        receiver_name = s.receiver_company.name if s.receiver_company else ("Chennai Central Distribution" if (s.destination and "Chennai" in s.destination) else "Chennai Central Distribution")
         result.append({
             "id": s.id,
             "external_shipment_id": s.external_shipment_id,
             "company_name": s.company.name if s.company else "Consignor Enterprise",
+            "receiver_company_name": receiver_name,
+            "consignee_name": receiver_name,
             "origin": s.origin,
             "destination": s.destination,
             "carrier": s.carrier,
@@ -339,6 +342,9 @@ def update_assignment_status(
                 detail=f"Cannot mark arrival from status {shipment.assignment_status}. Consignment must be IN_TRANSIT or DELAYED."
             )
         shipment.assignment_status = "ARRIVED"
+        # Mark all transit legs completed upon gate arrival
+        for leg in shipment.legs:
+            leg.status = "COMPLETED"
         # actual_delivery is deliberately NOT set here; it is recorded strictly when consignee confirms Goods Inward.
 
         # Alert the receiver facility of gate arrival

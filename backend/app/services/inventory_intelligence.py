@@ -8,15 +8,16 @@ import numpy as np
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.models import InventoryRecord, Product, Sale, Shipment, Supplier
+from app.models import InventoryRecord, Product, Sale, Shipment, Supplier, Warehouse
 
 
 class AggregatedProductInventory:
-    def __init__(self, product_id: int, inventory_level: float, safety_stock: float = 0.0, date: Any = None):
+    def __init__(self, product_id: int, inventory_level: float, safety_stock: float = 0.0, date: Any = None, warehouse_breakdown: list = None):
         self.product_id = product_id
         self.inventory_level = inventory_level
         self.safety_stock = safety_stock
         self.date = date
+        self.warehouse_breakdown = warehouse_breakdown or []
 
     def __repr__(self) -> str:
         return f"<AggregatedProductInventory product_id={self.product_id} level={self.inventory_level}>"
@@ -39,13 +40,21 @@ def _latest_inventory(db: Session, company_id: int):
             latest_date_per_product[r.product_id] = r.date
 
     # Sum inventory levels across all warehouses on that latest date
+    warehouses_by_id = {w.id: w.name for w in db.query(Warehouse).filter(Warehouse.company_id == company_id).all()}
     product_totals: dict[int, float] = {}
     product_safety: dict[int, float] = {}
+    product_warehouse_map: dict[int, list[dict]] = {}
     for r in rows:
         if r.date == latest_date_per_product.get(r.product_id):
             product_totals[r.product_id] = product_totals.get(r.product_id, 0.0) + float(r.inventory_level or 0.0)
             if r.safety_stock is not None:
                 product_safety[r.product_id] = product_safety.get(r.product_id, 0.0) + float(r.safety_stock or 0.0)
+            wh_name = warehouses_by_id.get(r.warehouse_id, f"Warehouse #{r.warehouse_id}")
+            product_warehouse_map.setdefault(r.product_id, []).append({
+                "warehouse_id": r.warehouse_id,
+                "warehouse_name": wh_name,
+                "inventory_level": round(float(r.inventory_level or 0.0), 1),
+            })
 
     result = {}
     for pid, total_stock in product_totals.items():
@@ -54,6 +63,7 @@ def _latest_inventory(db: Session, company_id: int):
             inventory_level=round(total_stock, 1),
             safety_stock=round(product_safety.get(pid, 0.0), 1),
             date=latest_date_per_product[pid],
+            warehouse_breakdown=product_warehouse_map.get(pid, []),
         )
     return result
 
@@ -339,6 +349,7 @@ def analyze_product(db: Session, company_id: int, product_id: int, delay_days: f
             "target_inventory_horizon_days": 30,
             "overstock_horizon_days": 45,
         },
+        "warehouse_breakdown": latest.warehouse_breakdown if latest else [],
     }
 
 

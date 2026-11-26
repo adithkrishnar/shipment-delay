@@ -11,6 +11,7 @@ interface ShipmentTableProps {
   onOpenReportModal: (shipment: Shipment) => void;
   onOpenDelayModal: (shipment: Shipment) => void;
   onAcceptAssignment?: (shipment: Shipment) => void;
+  onMarkArrived?: (shipment: Shipment) => void;
   approvedActionIds?: Set<string>;
 }
 
@@ -21,6 +22,7 @@ export function ShipmentTable({
   onOpenReportModal,
   onOpenDelayModal,
   onAcceptAssignment,
+  onMarkArrived,
   approvedActionIds,
 }: ShipmentTableProps) {
   if (shipments.length === 0) {
@@ -329,6 +331,33 @@ export function ShipmentTable({
                         title="Accept this freight dispatch assignment"
                       >
                         <CheckCircle2 size={12} /> Accept Assignment
+                      </button>
+                    )}
+
+                    {/* Mark Arrived button when consignment reaches destination gate */}
+                    {onMarkArrived && s.assignmentStatus !== "ARRIVED" && (s.assignmentStatus === "IN_TRANSIT" || s.assignmentStatus === "DELAYED" || s.status === "in_transit" || s.status === "delayed") && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMarkArrived(s);
+                        }}
+                        style={{
+                          padding: "5px 10px",
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          borderRadius: "4px",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          border: "none",
+                          cursor: "pointer",
+                          backgroundColor: "#38E5A3",
+                          color: "#040810",
+                          boxShadow: "0 2px 8px rgba(56, 229, 163, 0.4)",
+                        }}
+                        title="Record physical arrival at destination facility gate"
+                      >
+                        <CheckCircle2 size={12} /> Mark Arrived
                       </button>
                     )}
 
