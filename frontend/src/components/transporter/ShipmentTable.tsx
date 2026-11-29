@@ -336,8 +336,13 @@ export function ShipmentTable({
                       </button>
                     )}
 
-                    {/* Mark Arrived button when consignment reaches destination gate */}
-                    {onMarkArrived && s.assignmentStatus !== "ARRIVED" && (s.assignmentStatus === "IN_TRANSIT" || s.assignmentStatus === "DELAYED" || s.status === "in_transit" || s.status === "delayed") && (
+                    {/* Operational Action Rendering according to canonical lifecycle state:
+                        - IN_TRANSIT (or active DELAYED): Show "Mark Arrived"
+                        - ARRIVED: Hide "Mark Arrived", Display "Awaiting Receiver Confirmation"
+                        - DELIVERED: Hide "Mark Arrived", Display green "DELIVERED" badge
+                        - CANCELLED: Hide all arrival and delivery actions
+                    */}
+                    {(s.assignmentStatus === "IN_TRANSIT" || s.assignmentStatus === "DELAYED") && s.assignmentStatus !== "ARRIVED" && s.assignmentStatus !== "DELIVERED" && s.assignmentStatus !== "CANCELLED" && onMarkArrived && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -363,53 +368,98 @@ export function ShipmentTable({
                       </button>
                     )}
 
-                    {/* Primary Report Delay button */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenDelayModal(s);
-                      }}
-                      style={{
-                        padding: "5px 10px",
-                        fontSize: "11px",
-                        fontWeight: 700,
-                        borderRadius: "4px",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "4px",
-                        border: "none",
-                        cursor: "pointer",
-                        backgroundColor: (isCritical || isAtRisk || s.status === "delayed") ? "#FF8C42" : "#2A3644",
-                        color: (isCritical || isAtRisk || s.status === "delayed") ? "#0B0E14" : "#F3F6FA",
-                        boxShadow: (isCritical || isAtRisk || s.status === "delayed") ? "0 2px 8px rgba(255, 140, 66, 0.4)" : "none",
-                      }}
-                      title="Report routine delay and revise ETA"
-                    >
-                      <Clock size={12} /> Report Delay
-                    </button>
+                    {s.assignmentStatus === "ARRIVED" && (
+                      <span
+                        style={{
+                          padding: "5px 10px",
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          borderRadius: "4px",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          backgroundColor: "rgba(255, 140, 66, 0.15)",
+                          color: "#FF8C42",
+                          border: "1px solid rgba(255, 140, 66, 0.3)",
+                          whiteSpace: "nowrap",
+                        }}
+                        title="Cargo arrived at gate. Awaiting receiver goods-inward inspection and stock confirmation."
+                      >
+                        <Clock size={12} /> Awaiting Receiver Confirmation
+                      </span>
+                    )}
 
-                    {/* Secondary Report Disruption button */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenReportModal(s);
-                      }}
-                      style={{
-                        padding: "5px 8px",
-                        fontSize: "11px",
-                        borderRadius: "4px",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "4px",
-                        border: "1px solid var(--border-color, #232E3C)",
-                        backgroundColor: "transparent",
-                        color: "var(--text-secondary, #A0AEC0)",
-                        cursor: "pointer",
-                      }}
-                      title="Report serious exceptional disruption event"
-                    >
-                      <AlertTriangle size={11} /> Disruption
-                    </button>
+                    {s.assignmentStatus === "DELIVERED" && (
+                      <span
+                        style={{
+                          padding: "5px 10px",
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          borderRadius: "4px",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                          backgroundColor: "rgba(56, 229, 163, 0.15)",
+                          color: "#38E5A3",
+                          border: "1px solid rgba(56, 229, 163, 0.4)",
+                          whiteSpace: "nowrap",
+                        }}
+                        title="Delivery confirmed and stock inwarded by receiver"
+                      >
+                        <CheckCircle2 size={12} /> DELIVERED
+                      </span>
+                    )}
+
+                    {/* Delay & Disruption reporting: only available while shipment is actively moving */}
+                    {s.assignmentStatus !== "DELIVERED" && s.assignmentStatus !== "CANCELLED" && s.assignmentStatus !== "ARRIVED" && (
+                      <>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenDelayModal(s);
+                          }}
+                          style={{
+                            padding: "5px 10px",
+                            fontSize: "11px",
+                            fontWeight: 700,
+                            borderRadius: "4px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            border: "none",
+                            cursor: "pointer",
+                            backgroundColor: (isCritical || isAtRisk || s.status === "delayed") ? "#FF8C42" : "#2A3644",
+                            color: (isCritical || isAtRisk || s.status === "delayed") ? "#0B0E14" : "#F3F6FA",
+                            boxShadow: (isCritical || isAtRisk || s.status === "delayed") ? "0 2px 8px rgba(255, 140, 66, 0.4)" : "none",
+                          }}
+                          title="Report routine delay and revise ETA"
+                        >
+                          <Clock size={12} /> Report Delay
+                        </button>
+
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenReportModal(s);
+                          }}
+                          style={{
+                            padding: "5px 8px",
+                            fontSize: "11px",
+                            borderRadius: "4px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            border: "1px solid var(--border-color, #232E3C)",
+                            backgroundColor: "transparent",
+                            color: "var(--text-secondary, #A0AEC0)",
+                            cursor: "pointer",
+                          }}
+                          title="Report serious exceptional disruption event"
+                        >
+                          <AlertTriangle size={11} /> Disruption
+                        </button>
+                      </>
+                    )}
                   </div>
                 </td>
               </tr>

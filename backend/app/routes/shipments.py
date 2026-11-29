@@ -804,6 +804,9 @@ def confirm_shipment_delivery(
             "shipment_id": shipment.id,
             "external_shipment_id": shipment.external_shipment_id,
             "status": "DELIVERED",
+            "assignment_status": "DELIVERED",
+            "received_quantity": float(shipment.quantity or 100.0),
+            "delivered_quantity": float(shipment.quantity or 100.0),
             "message": "Shipment delivery was already confirmed previously."
         }
 
@@ -969,8 +972,10 @@ def confirm_shipment_delivery(
         "shipment_id": shipment.id,
         "external_shipment_id": shipment.external_shipment_id,
         "status": "DELIVERED",
+        "assignment_status": "DELIVERED",
         "actual_delivery": str(shipment.actual_delivery),
         "received_quantity": received_qty,
+        "delivered_quantity": received_qty,
         "warehouse_name": wh_name,
         "new_inventory_level": new_inv_level,
         "message": f"Shipment {shipment.external_shipment_id} successfully received and added to warehouse inventory."

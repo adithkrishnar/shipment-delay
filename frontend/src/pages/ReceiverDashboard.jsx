@@ -1110,7 +1110,7 @@ export default function ReceiverDashboard({ company, user }) {
                               color: '#38E5A3',
                               padding: '5px 8px'
                             }}>
-                              <CheckCircle2 size={13} /> Stock Received
+                              <CheckCircle2 size={13} /> DELIVERED ({Number(s.delivered_quantity || s.quantity || 100).toFixed(0)} u)
                             </span>
                           ) : s.assignment_status === 'ARRIVED' ? (
                             <button

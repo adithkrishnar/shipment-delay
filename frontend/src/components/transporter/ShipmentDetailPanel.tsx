@@ -139,48 +139,90 @@ export function ShipmentDetailPanel({
             </button>
           )}
 
-          {onOpenDelayModal && (
-            <button
-              onClick={onOpenDelayModal}
+          {shipment.assignmentStatus === "DELIVERED" && (
+            <span
               style={{
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "8px",
-                padding: "10px 18px",
+                padding: "8px 16px",
                 fontSize: "13px",
                 fontWeight: 700,
                 borderRadius: "6px",
-                border: "none",
-                cursor: "pointer",
-                backgroundColor: "#FF8C42",
-                color: "#0B0E14",
-                boxShadow: "0 2px 10px rgba(255, 140, 66, 0.4)",
+                backgroundColor: "rgba(56, 229, 163, 0.15)",
+                color: "#38E5A3",
+                border: "1px solid rgba(56, 229, 163, 0.4)",
               }}
             >
-              <Clock size={16} />
-              Report Delay
-            </button>
+              <CheckCircle2 size={16} /> DELIVERED
+            </span>
           )}
 
-          <button
-            onClick={() => onOpenReportModal(activeLeg?.id)}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "10px 16px",
-              fontSize: "13px",
-              fontWeight: 600,
-              borderRadius: "6px",
-              border: "1px solid var(--border-color, #232E3C)",
-              backgroundColor: "rgba(25, 34, 45, 0.6)",
-              color: "var(--text-secondary, #A0AEC0)",
-              cursor: "pointer",
-            }}
-          >
-            <AlertTriangle size={15} />
-            Report Disruption Event
-          </button>
+          {shipment.assignmentStatus === "ARRIVED" && (
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "8px",
+                padding: "8px 16px",
+                fontSize: "13px",
+                fontWeight: 700,
+                borderRadius: "6px",
+                backgroundColor: "rgba(255, 140, 66, 0.15)",
+                color: "#FF8C42",
+                border: "1px solid rgba(255, 140, 66, 0.3)",
+              }}
+            >
+              <Clock size={16} /> Awaiting Receiver Confirmation
+            </span>
+          )}
+
+          {shipment.assignmentStatus !== "DELIVERED" && shipment.assignmentStatus !== "CANCELLED" && shipment.assignmentStatus !== "ARRIVED" && (
+            <>
+              {onOpenDelayModal && (
+                <button
+                  onClick={onOpenDelayModal}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    padding: "10px 18px",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                    borderRadius: "6px",
+                    border: "none",
+                    cursor: "pointer",
+                    backgroundColor: "#FF8C42",
+                    color: "#0B0E14",
+                    boxShadow: "0 2px 10px rgba(255, 140, 66, 0.4)",
+                  }}
+                >
+                  <Clock size={16} />
+                  Report Delay
+                </button>
+              )}
+
+              <button
+                onClick={() => onOpenReportModal(activeLeg?.id)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "10px 16px",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  borderRadius: "6px",
+                  border: "1px solid var(--border-color, #232E3C)",
+                  backgroundColor: "rgba(25, 34, 45, 0.6)",
+                  color: "var(--text-secondary, #A0AEC0)",
+                  cursor: "pointer",
+                }}
+              >
+                <AlertTriangle size={15} />
+                Report Disruption Event
+              </button>
+            </>
+          )}
         </div>
       </div>
 

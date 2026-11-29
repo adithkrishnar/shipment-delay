@@ -338,10 +338,17 @@ def update_assignment_status(
     if not current_user.is_superuser:
         is_assigned = (
             (shipment.transporter_org_id and shipment.transporter_org_id == current_user.transporter_org_id) or
-            (shipment.carrier and shipment.carrier == current_user.carrier_name)
+            (current_user.carrier_name and shipment.carrier and shipment.carrier.strip().lower() == current_user.carrier_name.strip().lower())
         )
         if not is_assigned:
             raise HTTPException(status_code=403, detail="Shipment is not assigned to your organization.")
+
+    # DELIVERED is a terminal state - NO action may modify it!
+    if shipment.assignment_status == "DELIVERED":
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot perform operational action on a DELIVERED shipment. This is a terminal state."
+        )
 
     if req.action in ("MARK_ARRIVED", "COMPLETE_DELIVERY"):
         if shipment.assignment_status == "ARRIVED":
@@ -386,6 +393,24 @@ def update_assignment_status(
             "assignment_status": shipment.assignment_status,
             "message": "Shipment marked as ARRIVED at destination gate. Awaiting receiver goods-inward inspection."
         }
+
+    if req.action in ("ACCEPT", "REJECT"):
+        if shipment.assignment_status != "PENDING":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot {req.action.lower()} shipment with status '{shipment.assignment_status}'. Must be PENDING."
+            )
+    elif req.action == "START_TRANSIT":
+        if shipment.assignment_status not in ("ACCEPTED", "PENDING"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot start transit on a shipment with status '{shipment.assignment_status}'. Must be ACCEPTED."
+            )
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported assignment action '{req.action}'."
+        )
 
     status_map = {
         "ACCEPT": "ACCEPTED",
@@ -501,6 +526,14 @@ def report_leg_disruption(
                 detail="Forbidden: This shipment leg is not assigned to your transporter organization."
             )
 
+    # 2.5 Lifecycle state check: Physical transit must be active
+    curr_status = (shipment.assignment_status or "").upper()
+    if curr_status in ("DELIVERED", "ARRIVED", "CANCELLED", "REVOKED", "COMPLETED"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot report disruption on a shipment with assignment status '{curr_status}'. Physical transit is not active."
+        )
+
     # 3. Idempotency Check
     if req.idempotency_key:
         existing_report = db.query(DisruptionReport).filter(
@@ -539,7 +572,8 @@ def report_leg_disruption(
             report.status = "SUBMITTED"
 
         # Update shipment status and calculate calendar date ETA correctly without truncation
-        shipment.assignment_status = "DELAYED"
+        if shipment.assignment_status not in ("DELIVERED", "ARRIVED"):
+            shipment.assignment_status = "DELAYED"
         total_delay_days = float(impact.get("total_delay_days") or 0.0)
         delay_hrs = float(req.delay_hours or 0.0)
         if total_delay_days > 0 or delay_hrs > 0:
@@ -832,10 +866,10 @@ def report_shipment_delay(
 
     # 4. Status eligibility check
     curr_status = (shipment.assignment_status or "").upper()
-    if curr_status in ("REVOKED", "COMPLETED", "CANCELLED"):
+    if curr_status in ("REVOKED", "COMPLETED", "CANCELLED", "DELIVERED", "ARRIVED"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot report delay on a shipment with assignment status '{curr_status}'."
+            detail=f"Cannot report delay on a shipment with assignment status '{curr_status}'. Transit delay reporting is disabled once cargo has arrived or been delivered."
         )
 
     # 5. Input validation (new_eta or delay_hours required)
@@ -926,8 +960,9 @@ def report_shipment_delay(
         new_eta_date = cmp_new_eta.date()
 
         # Update Shipment
-        shipment.assignment_status = "DELAYED"
-        shipment.current_eta = new_eta_date
+        if shipment.assignment_status not in ("DELIVERED", "ARRIVED"):
+            shipment.assignment_status = "DELAYED"
+            shipment.current_eta = new_eta_date
 
         # Update legs if present
         legs = db.query(ShipmentLeg).filter(ShipmentLeg.shipment_id == shipment.id).order_by(ShipmentLeg.sequence).all()

@@ -106,12 +106,12 @@ export default function TransporterPortal() {
             plannedDelivery: s.baseline_eta || s.planned_delivery,
             currentEta: s.current_eta || s.planned_delivery,
             totalDelayHours: s.total_delay_hours || 0,
-            status: isPending ? ("at_risk" as const) :
-                    (hasDelayedLeg || s.assignment_status === "DELAYED") ? ("delayed" as const) :
-                    isDelivered ? ("on_schedule" as const) : ("on_schedule" as const),
+            status: isDelivered ? ("on_schedule" as const) :
+                    isPending ? ("at_risk" as const) :
+                    (hasDelayedLeg || s.assignment_status === "DELAYED") ? ("delayed" as const) : ("on_schedule" as const),
             assignmentStatus: s.assignment_status || "ACCEPTED",
-            inventoryRisk: (hasDelayedLeg || s.assignment_status === "DELAYED") ? ("critical" as const) : ("low" as const),
-            requiresCarrierAction: isPending || hasDelayedLeg,
+            inventoryRisk: isDelivered ? ("low" as const) : ((hasDelayedLeg || s.assignment_status === "DELAYED") ? ("critical" as const) : ("low" as const)),
+            requiresCarrierAction: !isDelivered && (isPending || hasDelayedLeg),
             legs: (s.legs || []).map((l: any) => {
               const isLegAssigned = l.is_assigned_to_caller !== undefined
                 ? Boolean(l.is_assigned_to_caller)
@@ -248,11 +248,13 @@ export default function TransporterPortal() {
   }, [shipments, selectedShipmentId, filteredShipments]);
 
   // Refresh handler
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setIsRefreshing(true);
-    setTimeout(() => {
+    try {
+      await triggerSync();
+    } finally {
       setIsRefreshing(false);
-    }, 600);
+    }
   };
 
   // Open disruption form
@@ -463,7 +465,7 @@ export default function TransporterPortal() {
         message: `Freight assignment for ${shipment.reference} accepted! Transit corridor is now active.`,
         severity: "healthy",
       });
-      handleRefresh();
+      await triggerSync();
     } catch (err: any) {
       alert(err.response?.data?.detail || err.message || "Failed to accept assignment");
     }
@@ -477,7 +479,7 @@ export default function TransporterPortal() {
         message: `Arrival recorded for ${shipment.reference} at destination facility gate. Ready for receiver goods-inward inspection.`,
         severity: "healthy",
       });
-      handleRefresh();
+      await triggerSync();
     } catch (err: any) {
       alert(err.response?.data?.detail || err.message || "Failed to mark arrival");
     }
