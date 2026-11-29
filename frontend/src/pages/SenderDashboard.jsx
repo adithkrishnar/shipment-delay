@@ -14,6 +14,8 @@ import {
 import MultiLegDemo from '../components/MultiLegDemo';
 import Loader from '../components/Loader';
 import { formatDateTime } from '../utils/delayPropagation';
+import { usePortalSync } from '../hooks/usePortalSync';
+import SyncStatusBar from '../components/SyncStatusBar';
 
 export default function SenderDashboard({ company, user }) {
   const [shipmentsData, setShipmentsData] = useState([]);
@@ -49,12 +51,13 @@ export default function SenderDashboard({ company, user }) {
     setSelectedShipment(shipment);
   };
 
-  const loadDashboardData = async () => {
+  const loadDashboardData = async (signal) => {
     if (!company?.id) return;
     try {
+      const opts = signal ? { signal } : {};
       const [resShipments, resDisruptions] = await Promise.all([
-        getShipments(company.id),
-        getRecentDisruptions().catch(() => [])
+        getShipments(company.id, opts),
+        getRecentDisruptions(opts).catch(() => [])
       ]);
 
       const list = resShipments?.shipments || [];
@@ -123,8 +126,13 @@ export default function SenderDashboard({ company, user }) {
     }
   };
 
+  const { connectionStatus, lastSyncTime, isSyncing, triggerSync } = usePortalSync(
+    loadDashboardData,
+    3000,
+    Boolean(company?.id)
+  );
+
   useEffect(() => {
-    loadDashboardData();
     getTransporterOrgs().then(orgs => {
       setTransporterOrgs(orgs || []);
       const ktn = (orgs || []).find(o => o.carrier_code === 'KTN-EXPRESS' || o.id === 5);
@@ -140,15 +148,6 @@ export default function SenderDashboard({ company, user }) {
         setFormData(prev => ({ ...prev, receiver_company_id: prev.receiver_company_id || String(chennai.id) }));
       }
     }).catch(() => {});
-
-    // Real-time synchronization interval (3.5s)
-    const interval = setInterval(() => {
-      loadDashboardData();
-    }, 3500);
-
-    return () => {
-      clearInterval(interval);
-    };
   }, [company?.id]);
 
   // Compute Sender KPIs
@@ -277,7 +276,7 @@ export default function SenderDashboard({ company, user }) {
       setTimeout(() => {
         setShowCreateModal(false);
         setCreateMsg('');
-        loadDashboardData();
+        triggerSync();
       }, 1200);
     } catch (err) {
       alert(err.response?.data?.detail || err.message || 'Creation failed');
@@ -339,14 +338,13 @@ export default function SenderDashboard({ company, user }) {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button 
-            className="btn-secondary" 
-            onClick={loadDashboardData}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', padding: '8px 14px' }}
-          >
-            <RefreshCw size={14} /> Refresh
-          </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <SyncStatusBar
+            connectionStatus={connectionStatus}
+            lastSyncTime={lastSyncTime}
+            isSyncing={isSyncing}
+            onRefresh={triggerSync}
+          />
           <button 
             className="btn-primary" 
             onClick={() => setShowCreateModal(true)}
@@ -702,7 +700,7 @@ export default function SenderDashboard({ company, user }) {
 
                       <td style={{ padding: '12px 10px', fontSize: '12px' }}>
                         <div style={{ fontWeight: 500, color: 'var(--text-primary)' }}>
-                          {s.carrier || 'Karnataka-Tamil Nadu Express Logistics'}
+                          {s.transporter_name || s.carrier || 'Karnataka-Tamil Nadu Express Logistics'}
                         </div>
                         <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
                           {(s.transport_mode || 'ROAD').toUpperCase()} • {s.distance_km != null && s.distance_km > 0 ? `${s.distance_km.toLocaleString()} km` : 'Distance not recorded'}
@@ -725,9 +723,9 @@ export default function SenderDashboard({ company, user }) {
                           <div style={{ fontSize: '11px', color: 'var(--status-critical)', fontWeight: 600 }}>
                             {(() => {
                               const match = groupedSenderDelays.find(g => g.reference === s.external_shipment_id || g.shipment_id === s.shipment_id);
-                              const h = match?.totalDelayHours || s.delay_hours || 16;
+                              const h = s.total_delay_hours != null ? s.total_delay_hours : (match?.totalDelayHours || s.delay_hours || 0);
                               const mode = (s.transport_mode || 'Transit').toUpperCase();
-                              return `+${h}h ${mode} Delay`;
+                              return h > 0 ? `+${h}h ${mode} Delay` : `Delayed`;
                             })()}
                           </div>
                         )}

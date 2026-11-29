@@ -23,9 +23,9 @@ DEFAULT_MULTIMODAL_TEMPLATES = {
         {"seq": 3, "mode": "ROAD", "name": "ICD to Final Plant", "carrier": "Local Transport Fleet", "pct_dist": 0.10, "speed_kmh": 35.0, "buffer_hrs": 0.0},
     ],
     "ROAD": [
-        {"seq": 1, "mode": "ROAD", "name": "First-Mile Pickup & Consolidation", "carrier": "Apex Logistics Express", "pct_dist": 0.20, "speed_kmh": 45.0, "buffer_hrs": 4.0},
-        {"seq": 2, "mode": "ROAD", "name": "Long-Haul Highway Corridor", "carrier": "Blue Dart Express", "pct_dist": 0.65, "speed_kmh": 60.0, "buffer_hrs": 6.0},
-        {"seq": 3, "mode": "ROAD", "name": "Last-Mile Delivery to Plant", "carrier": "City Delivery Couriers", "pct_dist": 0.15, "speed_kmh": 30.0, "buffer_hrs": 0.0},
+        {"seq": 1, "mode": "ROAD", "name": "First-Mile Pickup & Consolidation", "carrier": "Karnataka-Tamil Nadu Express Logistics", "pct_dist": 0.20, "speed_kmh": 45.0, "buffer_hrs": 4.0},
+        {"seq": 2, "mode": "ROAD", "name": "Long-Haul Highway Corridor", "carrier": "Karnataka-Tamil Nadu Express Logistics", "pct_dist": 0.65, "speed_kmh": 60.0, "buffer_hrs": 6.0},
+        {"seq": 3, "mode": "ROAD", "name": "Last-Mile Delivery to Plant", "carrier": "Karnataka-Tamil Nadu Express Logistics", "pct_dist": 0.15, "speed_kmh": 30.0, "buffer_hrs": 0.0},
     ]
 }
 
@@ -53,7 +53,11 @@ def ensure_shipment_legs(db: Session, shipment: Shipment) -> List[ShipmentLeg]:
     current_start = order_dt
     created_legs = []
 
-    carrier_name = shipment.carrier or "National Logistics"
+    carrier_name = "Karnataka-Tamil Nadu Express Logistics"
+    if shipment.transporter_org and shipment.transporter_org.name:
+        carrier_name = shipment.transporter_org.name
+    elif shipment.carrier:
+        carrier_name = shipment.carrier
 
     for step in template:
         leg_dist = max(10.0, round(total_dist * step["pct_dist"], 1))
@@ -71,13 +75,15 @@ def ensure_shipment_legs(db: Session, shipment: Shipment) -> List[ShipmentLeg]:
             l_origin = f"Origin Hub ({step['mode']})"
             l_dest = f"Destination Hub ({step['mode']})"
 
-        leg_carrier = step["carrier"]
-        if step["seq"] == 2 and shipment.carrier:
-            leg_carrier = shipment.carrier
+        leg_carrier = carrier_name
 
         sched_dep = current_start
         sched_arr = sched_dep + timedelta(hours=duration_hrs)
         gate_cutoff = sched_arr + timedelta(hours=step["buffer_hrs"]) if step["buffer_hrs"] > 0 else None
+
+        initial_leg_status = "SCHEDULED"
+        if step["seq"] == 1 and shipment.assignment_status in ("IN_TRANSIT", "DELAYED"):
+            initial_leg_status = "ACTIVE"
 
         leg = ShipmentLeg(
             shipment_id=shipment.id,
@@ -89,7 +95,7 @@ def ensure_shipment_legs(db: Session, shipment: Shipment) -> List[ShipmentLeg]:
             distance_km=leg_dist,
             expected_duration_hrs=duration_hrs,
             delay_hours=0.0,
-            status="IN_TRANSIT" if step["seq"] == 1 else "SCHEDULED",
+            status=initial_leg_status,
             scheduled_departure=sched_dep,
             scheduled_arrival=sched_arr,
             next_leg_cutoff=gate_cutoff,

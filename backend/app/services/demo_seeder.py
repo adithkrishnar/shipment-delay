@@ -743,13 +743,13 @@ def ensure_bengaluru_chennai_corridor(db: Session):
                 mode="ROAD",
                 origin="Bengaluru Electronic City Plant, Karnataka",
                 destination="Intermediate Terminal (First-Mile Pickup & Consolidation)",
-                carrier_name="Apex Logistics Express",
+                carrier_name="Karnataka-Tamil Nadu Express Logistics",
                 distance_km=45.0,
                 expected_duration_hrs=2.0,
-                delay_hours=4.0,
-                status="DELAYED",
+                delay_hours=0.0,
+                status="COMPLETED",
                 scheduled_departure=dep_dt2,
-                scheduled_arrival=dep_dt2 + timedelta(hours=6),
+                scheduled_arrival=dep_dt2 + timedelta(hours=2),
             ),
             ShipmentLeg(
                 id=9168,
@@ -763,8 +763,8 @@ def ensure_bengaluru_chennai_corridor(db: Session):
                 expected_duration_hrs=6.0,
                 delay_hours=4.0,
                 status="DELAYED",
-                scheduled_departure=dep_dt2 + timedelta(hours=6),
-                scheduled_arrival=dep_dt2 + timedelta(hours=16),
+                scheduled_departure=dep_dt2 + timedelta(hours=2),
+                scheduled_arrival=dep_dt2 + timedelta(hours=12),
             ),
             ShipmentLeg(
                 id=9169,
@@ -773,24 +773,24 @@ def ensure_bengaluru_chennai_corridor(db: Session):
                 mode="ROAD",
                 origin="Terminal Hub (Last-Mile Delivery to Plant)",
                 destination="Chennai Central DC, Tamil Nadu",
-                carrier_name="City Delivery Couriers",
+                carrier_name="Karnataka-Tamil Nadu Express Logistics",
                 distance_km=35.0,
                 expected_duration_hrs=1.5,
-                delay_hours=12.0,
-                status="DELAYED",
-                scheduled_departure=dep_dt2 + timedelta(hours=16),
-                scheduled_arrival=dep_dt2 + timedelta(hours=29, minutes=30),
+                delay_hours=0.0,
+                status="SCHEDULED",
+                scheduled_departure=dep_dt2 + timedelta(hours=12),
+                scheduled_arrival=dep_dt2 + timedelta(hours=13, minutes=30),
             )
         ]
         db.add_all(legs_blr2)
 
-        # Disruption reports & shipment delay
+        # Disruption reports & shipment delay: Single authoritative 4h delay
         db.add(ShipmentDelay(
             id=31,
             shipment_id=s_blr2.id,
             transporter_org_id=carrier_b.id,
             previous_eta=dep_dt2 + timedelta(hours=24),
-            new_eta=dep_dt2 + timedelta(hours=34),
+            new_eta=dep_dt2 + timedelta(hours=28),
             delay_hours=4.0,
             reason="TRAFFIC_CONGESTION",
             notes="Highway traffic congestion on NH-48 corridor reported by driver."
@@ -803,24 +803,6 @@ def ensure_bengaluru_chennai_corridor(db: Session):
             disruption_reason="TRAFFIC_CONGESTION",
             status="SUBMITTED",
             notes="Carrier field report logged via Transporter Portal."
-        ))
-        db.add(DisruptionReport(
-            id=52,
-            leg_id=9167,
-            shipment_id=s_blr2.id,
-            delay_hours=4.0,
-            disruption_reason="TRAFFIC_CONGESTION",
-            status="SUBMITTED",
-            notes="First mile pickup delay."
-        ))
-        db.add(DisruptionReport(
-            id=53,
-            leg_id=9169,
-            shipment_id=s_blr2.id,
-            delay_hours=12.0,
-            disruption_reason="Vehicle breakdown",
-            status="SUBMITTED",
-            notes="Mechanical breakdown on final delivery leg."
         ))
         db.flush()
 
@@ -879,13 +861,13 @@ def ensure_bengaluru_chennai_corridor(db: Session):
             mode="ROAD",
             origin="Bengaluru Electronic City Plant, Karnataka",
             destination="Intermediate Terminal (First-Mile Pickup & Consolidation)",
-            carrier_name="Apex Logistics Express",
+            carrier_name="Karnataka-Tamil Nadu Express Logistics",
             distance_km=45.0,
             expected_duration_hrs=2.0,
-            delay_hours=4.0,
-            status="DELAYED",
+            delay_hours=0.0,
+            status="COMPLETED",
             scheduled_departure=dep_dt3,
-            scheduled_arrival=dep_dt3 + timedelta(hours=6),
+            scheduled_arrival=dep_dt3 + timedelta(hours=2),
         ),
         ShipmentLeg(
             id=9171,
@@ -897,10 +879,10 @@ def ensure_bengaluru_chennai_corridor(db: Session):
             carrier_name="Karnataka-Tamil Nadu Express Logistics",
             distance_km=280.0,
             expected_duration_hrs=6.0,
-            delay_hours=4.0,
+            delay_hours=16.0,
             status="DELAYED",
-            scheduled_departure=dep_dt3 + timedelta(hours=6),
-            scheduled_arrival=dep_dt3 + timedelta(hours=16),
+            scheduled_departure=dep_dt3 + timedelta(hours=2),
+            scheduled_arrival=dep_dt3 + timedelta(hours=24),
         ),
         ShipmentLeg(
             id=9172,
@@ -909,12 +891,12 @@ def ensure_bengaluru_chennai_corridor(db: Session):
             mode="ROAD",
             origin="Terminal Hub (Last-Mile Delivery to Plant)",
             destination="Chennai Central DC, Tamil Nadu",
-            carrier_name="City Delivery Couriers",
+            carrier_name="Karnataka-Tamil Nadu Express Logistics",
             distance_km=35.0,
             expected_duration_hrs=1.5,
-            delay_hours=8.0,
-            status="DELAYED",
-            scheduled_departure=dep_dt3 + timedelta(hours=16),
+            delay_hours=0.0,
+            status="SCHEDULED",
+            scheduled_departure=dep_dt3 + timedelta(hours=24),
             scheduled_arrival=dep_dt3 + timedelta(hours=25, minutes=30),
         )
     ]
@@ -932,7 +914,7 @@ def ensure_bengaluru_chennai_corridor(db: Session):
     ))
     db.add(DisruptionReport(
         id=54,
-        leg_id=9172,
+        leg_id=9171,
         shipment_id=s_blr3.id,
         delay_hours=16.0,
         disruption_reason="Vehicle breakdown",
@@ -996,13 +978,13 @@ def ensure_bengaluru_chennai_corridor(db: Session):
             mode="ROAD",
             origin="Bengaluru Electronic City Plant, Karnataka",
             destination="Intermediate Terminal (First-Mile Pickup & Consolidation)",
-            carrier_name="Apex Logistics Express",
+            carrier_name="Karnataka-Tamil Nadu Express Logistics",
             distance_km=45.0,
             expected_duration_hrs=2.0,
-            delay_hours=4.0,
-            status="DELAYED",
+            delay_hours=0.0,
+            status="COMPLETED",
             scheduled_departure=dep_dt4,
-            scheduled_arrival=dep_dt4 + timedelta(hours=6),
+            scheduled_arrival=dep_dt4 + timedelta(hours=2),
         ),
         ShipmentLeg(
             id=9174,
@@ -1014,9 +996,9 @@ def ensure_bengaluru_chennai_corridor(db: Session):
             carrier_name="Karnataka-Tamil Nadu Express Logistics",
             distance_km=280.0,
             expected_duration_hrs=6.0,
-            delay_hours=0.0,
-            status="IN_TRANSIT",
-            scheduled_departure=dep_dt4 + timedelta(hours=6),
+            delay_hours=4.0,
+            status="DELAYED",
+            scheduled_departure=dep_dt4 + timedelta(hours=2),
             scheduled_arrival=dep_dt4 + timedelta(hours=12),
         ),
         ShipmentLeg(
@@ -1026,7 +1008,7 @@ def ensure_bengaluru_chennai_corridor(db: Session):
             mode="ROAD",
             origin="Terminal Hub (Last-Mile Delivery to Plant)",
             destination="Chennai Central DC, Tamil Nadu",
-            carrier_name="City Delivery Couriers",
+            carrier_name="Karnataka-Tamil Nadu Express Logistics",
             distance_km=35.0,
             expected_duration_hrs=1.5,
             delay_hours=0.0,
@@ -1049,12 +1031,12 @@ def ensure_bengaluru_chennai_corridor(db: Session):
     ))
     db.add(DisruptionReport(
         id=55,
-        leg_id=9173,
+        leg_id=9174,
         shipment_id=s_blr4.id,
         delay_hours=4.0,
         disruption_reason="TRAFFIC_CONGESTION",
         status="SUBMITTED",
-        notes="First mile highway traffic congestion."
+        notes="Highway corridor traffic congestion on Leg #2."
     ))
     db.flush()
 

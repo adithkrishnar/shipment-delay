@@ -52,15 +52,6 @@ export default function Sidebar() {
         ]
       },
       {
-        label: 'Inventory Intelligence',
-        links: [
-          ['/demand', 'Consumption & Demand Forecasts', TrendingUp],
-          ['/delay-simulator', 'Stockout Risk Simulator', SlidersHorizontal],
-          ['/recommendations', 'Prescriptive Action Center', Sparkles],
-          ['/insights', 'ABC-XYZ Inventory Insights', Grid3X3],
-        ]
-      },
-      {
         label: 'System',
         links: [
           ['/data', 'Warehouse Data & Imports', UploadCloud],

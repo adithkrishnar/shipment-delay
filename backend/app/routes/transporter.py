@@ -30,6 +30,7 @@ from app.services.collaborative_disruption_service import (
     ensure_shipment_legs,
     simulate_downstream_impact
 )
+from app.services.shipment_lifecycle_service import compute_authoritative_shipment_contract
 
 router = APIRouter(prefix="/transporter", tags=["Transporter Portal"])
 
@@ -202,43 +203,56 @@ def get_assigned_shipments(
 
     result = []
     for s in shipments:
-        legs = ensure_shipment_legs(db, s)
-        receiver_name = s.receiver_company.name if s.receiver_company else ("Chennai Central Distribution" if (s.destination and "Chennai" in s.destination) else "Chennai Central Distribution")
+        ensure_shipment_legs(db, s)
+        contract = compute_authoritative_shipment_contract(s, db)
+
+        leg_payload = []
+        for l in contract["legs"]:
+            is_caller = (
+                current_user.is_superuser or
+                (current_user.carrier_name and l["carrier_name"] and current_user.carrier_name.strip().lower() in l["carrier_name"].strip().lower()) or
+                (current_user.transporter_org and l["carrier_name"] and current_user.transporter_org.name.strip().lower() in l["carrier_name"].strip().lower()) or
+                (s.transporter_org_id and s.transporter_org_id == current_user.transporter_org_id)
+            )
+            leg_dict = dict(l)
+            leg_dict["is_assigned_to_caller"] = is_caller
+            leg_payload.append(leg_dict)
+
         result.append({
-            "id": s.id,
-            "external_shipment_id": s.external_shipment_id,
-            "company_name": s.company.name if s.company else "Consignor Enterprise",
-            "receiver_company_name": receiver_name,
-            "consignee_name": receiver_name,
-            "origin": s.origin,
-            "destination": s.destination,
-            "carrier": s.carrier,
-            "transport_mode": s.transport_mode,
-            "distance_km": s.distance_km,
-            "quantity": s.quantity,
-            "order_date": str(s.order_date) if s.order_date else None,
-            "planned_delivery": str(s.planned_delivery),
-            "current_eta": str(s.current_eta or s.planned_delivery),
-            "assignment_status": s.assignment_status or "ACCEPTED",
-            "legs": [
-                {
-                    "id": l.id,
-                    "sequence": l.sequence,
-                    "mode": l.mode,
-                    "origin": l.origin,
-                    "destination": l.destination,
-                    "carrier_name": l.carrier_name,
-                    "distance_km": l.distance_km,
-                    "expected_duration_hrs": l.expected_duration_hrs,
-                    "delay_hours": l.delay_hours,
-                    "status": l.status,
-                    "is_assigned_to_caller": (
-                        l.carrier_name == current_user.carrier_name or
-                        (current_user.transporter_org and l.carrier_name == current_user.transporter_org.name)
-                    )
-                }
-                for l in legs
-            ]
+            "id": contract["shipment_id"],
+            "shipment_id": contract["shipment_id"],
+            "shipment_reference": contract["shipment_reference"],
+            "external_shipment_id": contract["external_shipment_id"],
+            "company_name": contract["sender_company_name"],
+            "sender_company_id": contract["sender_company_id"],
+            "sender_company_name": contract["sender_company_name"],
+            "receiver_company_id": contract["receiver_company_id"],
+            "receiver_company_name": contract["receiver_company_name"],
+            "consignee_name": contract["receiver_company_name"],
+            "transporter_org_id": contract["transporter_org_id"],
+            "transporter_name": contract["transporter_name"],
+            "carrier": contract["transporter_name"],
+            "origin": contract["origin"],
+            "destination": contract["destination"],
+            "transport_mode": contract["transport_mode"],
+            "distance_km": contract["distance_km"],
+            "quantity": contract["shipment_quantity"],
+            "shipment_quantity": contract["shipment_quantity"],
+            "delivered_quantity": contract["delivered_quantity"],
+            "order_date": contract["order_date"],
+            "planned_delivery": contract["baseline_eta"],
+            "baseline_eta": contract["baseline_eta"],
+            "current_eta": contract["current_eta"],
+            "total_delay_hours": contract["total_delay_hours"],
+            "assignment_status": contract["assignment_status"],
+            "shipment_status": contract["shipment_status"],
+            "active_leg_id": contract["active_leg_id"],
+            "active_leg_sequence": contract["active_leg_sequence"],
+            "total_leg_count": contract["total_leg_count"],
+            "completed_leg_count": contract["completed_leg_count"],
+            "destination_warehouse_id": contract["destination_warehouse_id"],
+            "last_updated_at": contract["last_updated_at"],
+            "legs": leg_payload
         })
 
     return result
@@ -379,6 +393,30 @@ def update_assignment_status(
         "START_TRANSIT": "IN_TRANSIT"
     }
     shipment.assignment_status = status_map[req.action]
+
+    if req.action in ("ACCEPT", "START_TRANSIT"):
+        legs = db.query(ShipmentLeg).filter(ShipmentLeg.shipment_id == shipment.id).order_by(ShipmentLeg.sequence).all()
+        if legs and legs[0].status == "SCHEDULED":
+            legs[0].status = "ACTIVE"
+            legs[0].scheduled_departure = datetime.utcnow()
+
+    carrier_label = current_user.carrier_name or (shipment.transporter_org.name if shipment.transporter_org else "Karnataka-Tamil Nadu Express Logistics")
+    action_past = "accepted" if req.action == "ACCEPT" else ("rejected" if req.action == "REJECT" else "started transit on")
+    alert_type = "assignment_accepted" if req.action == "ACCEPT" else ("assignment_rejected" if req.action == "REJECT" else "transit_started")
+    alert_msg = f"Transporter Update [{shipment.external_shipment_id}]: {carrier_label} has {action_past} shipment assignment."
+    for cid in {shipment.company_id, shipment.receiver_company_id}:
+        if cid:
+            db.add(Alert(
+                company_id=cid,
+                alert_type=alert_type,
+                severity="healthy" if req.action != "REJECT" else "warning",
+                entity_type="shipment",
+                entity_id=shipment.id,
+                message=alert_msg,
+                is_resolved=0,
+                created_at=datetime.utcnow()
+            ))
+
     db.commit()
     return {
         "shipment_id": shipment.id,

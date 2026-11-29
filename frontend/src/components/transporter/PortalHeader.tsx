@@ -1,6 +1,7 @@
 import React from "react";
 import { RefreshCw, LogOut, Shield, Truck } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
+import SyncStatusBar from "../SyncStatusBar";
 
 interface PortalHeaderProps {
   carrierName: string;
@@ -8,6 +9,9 @@ interface PortalHeaderProps {
   onRefresh: () => void;
   isRefreshing?: boolean;
   onOpenMap?: () => void;
+  connectionStatus?: "CONNECTED" | "RECONNECTING" | "OFFLINE";
+  lastSyncTime?: string | null;
+  isSyncing?: boolean;
 }
 
 export function PortalHeader({
@@ -16,6 +20,9 @@ export function PortalHeader({
   onRefresh,
   isRefreshing = false,
   onOpenMap,
+  connectionStatus,
+  lastSyncTime,
+  isSyncing,
 }: PortalHeaderProps) {
   const { logout } = useAuth();
 
@@ -91,6 +98,16 @@ export function PortalHeader({
 
       {/* Action Controls */}
       <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+        {connectionStatus && (
+          <SyncStatusBar
+            connectionStatus={connectionStatus}
+            lastSyncTime={lastSyncTime}
+            isSyncing={isSyncing}
+            onRefresh={onRefresh}
+            compact={true}
+          />
+        )}
+
         <button
           onClick={onRefresh}
           disabled={isRefreshing}

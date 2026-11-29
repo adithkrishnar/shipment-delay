@@ -14,6 +14,8 @@ import { useAuth } from "../auth/AuthContext";
 import { reportLegDisruption, reportShipmentDelay, getAssignedShipments, updateAssignmentAction } from "../services/api";
 import { useAlert } from "../context/AlertContext";
 import { formatDateTime } from "../utils/delayPropagation";
+import { usePortalSync } from "../hooks/usePortalSync";
+import SyncStatusBar from "../components/SyncStatusBar";
 
 export default function TransporterPortal() {
   const { user } = useAuth();
@@ -80,78 +82,75 @@ export default function TransporterPortal() {
     };
   }, []);
 
-  // Live polling of assigned shipments from backend
-  useEffect(() => {
-    let active = true;
-    const fetchLive = async () => {
-      try {
-        const live = await getAssignedShipments();
-        if (active) {
-          if (Array.isArray(live)) {
-            const adapted: Shipment[] = live.map((s: any) => {
-              const hasDelayedLeg = s.legs?.some((l: any) => (l.delay_hours || 0) > 0);
-              const isPending = s.assignment_status === "PENDING";
-              const isDelivered = s.assignment_status === "DELIVERED";
+  // Live authoritative polling of assigned shipments from backend
+  const fetchLive = async (signal?: AbortSignal) => {
+    try {
+      const opts = signal ? { signal } : {};
+      const live = await getAssignedShipments(opts);
+      if (Array.isArray(live)) {
+        const adapted: Shipment[] = live.map((s: any) => {
+          const hasDelayedLeg = (s.total_delay_hours && s.total_delay_hours > 0) || s.legs?.some((l: any) => (l.delay_hours || 0) > 0);
+          const isPending = s.assignment_status === "PENDING";
+          const isDelivered = s.assignment_status === "DELIVERED";
+          return {
+            id: String(s.shipment_id || s.id),
+            reference: s.shipment_reference || s.external_shipment_id || `SH-${s.id}`,
+            origin: s.origin,
+            destination: s.destination,
+            destinationFacility: s.destination || "Destination Facility",
+            carrierId: "CARRIER-B",
+            carrierName: s.transporter_name || s.carrier || carrierName,
+            customer: s.receiver_company_name || s.consignee_name || "Chennai Central Distribution",
+            serviceLevel: "express" as const,
+            transportModes: [s.transport_mode?.toLowerCase() || "road"],
+            plannedDelivery: s.baseline_eta || s.planned_delivery,
+            currentEta: s.current_eta || s.planned_delivery,
+            totalDelayHours: s.total_delay_hours || 0,
+            status: isPending ? ("at_risk" as const) :
+                    (hasDelayedLeg || s.assignment_status === "DELAYED") ? ("delayed" as const) :
+                    isDelivered ? ("on_schedule" as const) : ("on_schedule" as const),
+            assignmentStatus: s.assignment_status || "ACCEPTED",
+            inventoryRisk: (hasDelayedLeg || s.assignment_status === "DELAYED") ? ("critical" as const) : ("low" as const),
+            requiresCarrierAction: isPending || hasDelayedLeg,
+            legs: (s.legs || []).map((l: any) => {
+              const isLegAssigned = l.is_assigned_to_caller !== undefined
+                ? Boolean(l.is_assigned_to_caller)
+                : (!l.carrier_name || l.carrier_name.toLowerCase().trim() === carrierName.toLowerCase().trim() || Boolean(user?.is_superuser));
               return {
-                id: String(s.id),
-                reference: s.external_shipment_id || `SH-${s.id}`,
-                origin: s.origin,
-                destination: s.destination,
-                destinationFacility: s.destination || "Destination Facility",
-                carrierId: "CARRIER-B",
-                carrierName: s.carrier || carrierName,
-                customer: s.receiver_company_name || s.consignee_name || "Chennai Central Distribution",
-                serviceLevel: "express" as const,
-                transportModes: [s.transport_mode?.toLowerCase() || "road"],
-                plannedDelivery: s.planned_delivery,
-                currentEta: s.current_eta || s.planned_delivery,
-                status: isPending ? ("at_risk" as const) :
-                        (hasDelayedLeg || s.assignment_status === "DELAYED") ? ("delayed" as const) :
-                        isDelivered ? ("on_schedule" as const) : ("on_schedule" as const),
-                assignmentStatus: s.assignment_status || "ACCEPTED",
-                inventoryRisk: (hasDelayedLeg || s.assignment_status === "DELAYED") ? ("critical" as const) : ("low" as const),
-                requiresCarrierAction: isPending || hasDelayedLeg,
-                legs: (s.legs || []).map((l: any) => {
-                  const isLegAssigned = l.is_assigned_to_caller !== undefined
-                    ? Boolean(l.is_assigned_to_caller)
-                    : (!l.carrier_name || l.carrier_name.toLowerCase().trim() === carrierName.toLowerCase().trim() || Boolean(user?.is_superuser));
-                  return {
-                    id: String(l.id),
-                    sequence: l.sequence,
-                    mode: (l.mode?.toLowerCase() || "road") as any,
-                    carrierId: isLegAssigned ? "CARRIER-B" : "CARRIER-PARTNER",
-                    carrierName: l.carrier_name || carrierName,
-                    origin: l.origin,
-                    destination: l.destination,
-                    plannedDeparture: s.order_date || s.planned_delivery,
-                    plannedArrival: s.planned_delivery,
-                    status: l.status === "COMPLETED" ? ("on_schedule" as const) :
-                            l.status === "IN_TRANSIT" ? ("on_schedule" as const) :
-                            l.status === "DELAYED" ? ("delayed" as const) : ("monitoring" as const),
-                    delayHours: l.delay_hours || 0,
-                    isCarrierAssigned: isLegAssigned
-                  };
-                }),
-                exceptions: [],
-                notifications: []
+                id: String(l.id),
+                sequence: l.sequence,
+                mode: (l.mode?.toLowerCase() || "road") as any,
+                carrierId: isLegAssigned ? "CARRIER-B" : "CARRIER-PARTNER",
+                carrierName: l.carrier_name || s.transporter_name || carrierName,
+                origin: l.origin,
+                destination: l.destination,
+                plannedDeparture: s.order_date || s.planned_delivery,
+                plannedArrival: s.planned_delivery,
+                status: l.status === "COMPLETED" ? ("on_schedule" as const) :
+                        (l.status === "ACTIVE" || l.status === "IN_TRANSIT") ? ("on_schedule" as const) :
+                        l.status === "DELAYED" ? ("delayed" as const) : ("monitoring" as const),
+                delayHours: l.delay_hours || 0,
+                isCarrierAssigned: isLegAssigned
               };
-            });
-            setShipments(adapted);
-          } else {
-            setShipments([]);
-          }
-        }
-      } catch (e) {
-        console.warn("Could not fetch assigned shipments from backend:", e);
+            }),
+            exceptions: [],
+            notifications: []
+          };
+        });
+        setShipments(adapted);
+      } else {
+        setShipments([]);
       }
-    };
-    fetchLive();
-    const liveInterval = setInterval(fetchLive, 3500);
-    return () => {
-      active = false;
-      clearInterval(liveInterval);
-    };
-  }, [user]);
+    } catch (e) {
+      console.warn("Could not fetch assigned shipments from backend:", e);
+    }
+  };
+
+  const { connectionStatus, lastSyncTime, isSyncing, triggerSync } = usePortalSync(
+    fetchLive,
+    3000,
+    Boolean(user)
+  );
 
   // Success toast state
   const [successToast, setSuccessToast] = useState<{

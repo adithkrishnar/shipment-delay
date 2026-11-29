@@ -17,6 +17,8 @@ import { useAlert } from '../context/AlertContext';
 import MultiLegDemo from '../components/MultiLegDemo';
 import Loader from '../components/Loader';
 import { formatDateTime } from '../utils/delayPropagation';
+import { usePortalSync } from '../hooks/usePortalSync';
+import SyncStatusBar from '../components/SyncStatusBar';
 
 export default function ReceiverDashboard({ company, user }) {
   const { triggerAlert } = useAlert();
@@ -59,15 +61,16 @@ export default function ReceiverDashboard({ company, user }) {
   const [isApproving, setIsApproving] = useState(false);
 
   // Load all verified data from authoritative backend APIs
-  const loadReceiverData = async () => {
+  const loadReceiverData = async (signal) => {
     if (!company?.id) return;
     try {
+      const opts = signal ? { signal } : {};
       const [resInv, resRepl, resShip, resSupp, resDis] = await Promise.all([
         getInventoryOverview(company.id).catch(() => null),
         getReplenishmentPlan(company.id).catch(() => null),
-        getShipments(company.id).catch(() => ({ shipments: [] })),
+        getShipments(company.id, opts).catch(() => ({ shipments: [] })),
         getSuppliers(company.id).catch(() => ({ suppliers: [] })),
-        getRecentDisruptions().catch(() => [])
+        getRecentDisruptions(opts).catch(() => [])
       ]);
 
       if (resInv) setInventoryData(resInv);
@@ -157,18 +160,20 @@ export default function ReceiverDashboard({ company, user }) {
     }
   };
 
-  useEffect(() => {
-    loadReceiverData();
-    const interval = setInterval(loadReceiverData, 3500);
+  const { connectionStatus, lastSyncTime, isSyncing, triggerSync } = usePortalSync(
+    loadReceiverData,
+    3000,
+    Boolean(company?.id)
+  );
 
-    const handleActionApproved = () => loadReceiverData();
+  useEffect(() => {
+    const handleActionApproved = () => triggerSync();
     window.addEventListener('supplyiq_action_approved', handleActionApproved);
 
     return () => {
-      clearInterval(interval);
       window.removeEventListener('supplyiq_action_approved', handleActionApproved);
     };
-  }, [company?.id]);
+  }, [triggerSync]);
 
   // Derived KPI metrics from verified backend responses
   const kpis = useMemo(() => {
@@ -246,8 +251,8 @@ export default function ReceiverDashboard({ company, user }) {
         message: `Shipment ${shipment.external_shipment_id} successfully received into Chennai Central DC. Inventory updated.`,
         severity: 'healthy'
       });
-      // Immediately reload data to show refreshed inventory level
-      await loadReceiverData();
+      // Immediately trigger authoritative synchronization
+      await triggerSync();
     } catch (err) {
       setDeliveryMsg({
         success: false,
@@ -383,15 +388,12 @@ export default function ReceiverDashboard({ company, user }) {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button
-            onClick={() => { setRefreshing(true); loadReceiverData(); }}
-            disabled={refreshing}
-            className="btn-secondary"
-            style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', padding: '8px 14px' }}
-          >
-            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-            {refreshing ? 'Synchronizing...' : 'Refresh'}
-          </button>
+          <SyncStatusBar
+            connectionStatus={connectionStatus}
+            lastSyncTime={lastSyncTime}
+            isSyncing={isSyncing}
+            onRefresh={triggerSync}
+          />
         </div>
       </div>
 
@@ -1042,9 +1044,9 @@ export default function ReceiverDashboard({ company, user }) {
                           <div style={{ fontSize: '11px', color: '#FF5A6B', fontWeight: 700, marginTop: '2px' }}>
                             {(() => {
                               const match = groupedReceiverDelays.find(g => g.reference === s.external_shipment_id);
-                              const h = match?.totalDelayHours || s.delay_hours || (s.external_shipment_id === 'SH-BLR-2026-0002' ? 22 : s.external_shipment_id === 'SH-BLR-2026-0003' ? 16 : 4);
+                              const h = s.total_delay_hours != null ? s.total_delay_hours : (match?.totalDelayHours || s.delay_hours || 0);
                               const mode = (s.transport_mode || 'ROAD').toUpperCase();
-                              return `+${h}h ${mode} Delay`;
+                              return h > 0 ? `+${h}h ${mode} Delay` : `Delayed`;
                             })()}
                           </div>
                         )}
@@ -1060,15 +1062,18 @@ export default function ReceiverDashboard({ company, user }) {
                           textTransform: 'uppercase',
                           background: isDelivered ? 'rgba(56, 229, 163, 0.15)' :
                                       s.assignment_status === 'DELAYED' ? 'rgba(239, 68, 68, 0.15)' :
+                                      s.assignment_status === 'ARRIVED' ? 'rgba(45, 212, 167, 0.15)' :
                                       s.assignment_status === 'PENDING' ? 'rgba(245, 158, 11, 0.15)' :
                                       'rgba(96, 165, 250, 0.15)',
                           color: isDelivered ? '#38E5A3' :
                                  s.assignment_status === 'DELAYED' ? '#FF5A6B' :
+                                 s.assignment_status === 'ARRIVED' ? '#2DD4A7' :
                                  s.assignment_status === 'PENDING' ? '#F59E0B' :
                                  '#60A5FA',
                           border: `1px solid ${
                             isDelivered ? 'rgba(56, 229, 163, 0.3)' :
                             s.assignment_status === 'DELAYED' ? 'rgba(239, 68, 68, 0.3)' :
+                            s.assignment_status === 'ARRIVED' ? 'rgba(45, 212, 167, 0.4)' :
                             'rgba(96, 165, 250, 0.3)'
                           }`
                         }}>
@@ -1131,28 +1136,17 @@ export default function ReceiverDashboard({ company, user }) {
                               {isConfirming ? 'Inwarding...' : `Confirm Delivery (+${s.quantity || 100} u)`}
                             </button>
                           ) : (
-                            <button
-                              onClick={() => handleConfirmDelivery(s)}
-                              disabled={isConfirming}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                padding: '6px 12px',
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                borderRadius: '4px',
-                                border: 'none',
-                                cursor: 'pointer',
-                                backgroundColor: '#2DD4A7',
-                                color: '#040810',
-                                boxShadow: '0 2px 8px rgba(45, 212, 167, 0.3)'
-                              }}
-                              title="Inward incoming consignment directly into Chennai Central DC inventory"
-                            >
-                              <PackageCheck size={13} />
-                              {isConfirming ? 'Inwarding...' : `Inward Stock (+${s.quantity || 100} u)`}
-                            </button>
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              fontSize: '11px',
+                              color: 'var(--text-tertiary, #6F7C8C)',
+                              padding: '5px 8px',
+                              fontStyle: 'italic'
+                            }} title="Physical delivery inward inspection is locked until transporter marks arrival at destination gate">
+                              <Clock size={12} /> In Transit (Gate Arrival Required)
+                            </span>
                           )}
                         </div>
                       </td>

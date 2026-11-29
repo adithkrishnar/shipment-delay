@@ -93,8 +93,10 @@ export function ShipmentTable({
         <tbody>
           {shipments.map((s) => {
             const isSelected = s.id === selectedShipmentId;
-            const activeLeg = s.legs.find((l) => l.status !== "on_schedule") || s.legs[0];
-            const hasDelay = (activeLeg?.delayHours || 0) > 0;
+            const activeLeg = s.legs.find((l: any) => l.status === "delayed" || l.status === "at_risk" || l.status === "in_transit") ||
+                              s.legs.find((l: any) => l.status !== "on_schedule" && l.status !== "completed") ||
+                              s.legs[0];
+            const hasDelay = (s.totalDelayHours != null && s.totalDelayHours > 0) || (activeLeg?.delayHours || 0) > 0;
             const isApproved = Boolean(
               approvedActionIds &&
                 (approvedActionIds.has(s.reference) ||
@@ -238,12 +240,12 @@ export function ShipmentTable({
                     <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-secondary, #A8B3C2)", textTransform: "uppercase" }}>
                       Leg #{activeLeg.sequence} ({activeLeg.mode})
                     </span>
-                    <div style={{ fontSize: "11px", color: "var(--text-tertiary, #6F7C8C)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "130px" }} title={activeLeg.carrierName}>
-                      {activeLeg.carrierName}
+                    <div style={{ fontSize: "11px", color: "var(--text-tertiary, #6F7C8C)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "130px" }} title={s.carrierName || activeLeg.carrierName}>
+                      {s.carrierName || activeLeg.carrierName}
                     </div>
                     {hasDelay && (
                       <span style={{ fontSize: "11px", color: "#FF4D5F", fontWeight: 600 }}>
-                        +{activeLeg.delayHours}h lag
+                        +{(s.totalDelayHours != null && s.totalDelayHours > 0) ? s.totalDelayHours : (activeLeg.delayHours || 4)}h lag
                       </span>
                     )}
                   </div>

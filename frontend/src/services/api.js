@@ -34,7 +34,7 @@ export const explainDashboard=id=>api.get(`/dashboard/${id}/explain`).then(r=>r.
 export const getInventory=id=>api.get(`/intelligence/${id}/inventory`).then(r=>r.data)
 export const getSuppliers=id=>api.get(`/intelligence/${id}/suppliers`).then(r=>r.data)
 export const getAnomalies=id=>api.get(`/intelligence/${id}/anomalies`).then(r=>r.data)
-export const getShipments=id=>api.get(`/shipments/${id}?limit=100`).then(r=>r.data)
+export const getShipments = (id, options = {}) => api.get(`/shipments/${id}?limit=100`, options).then(r => r.data)
 export const getShipmentImpact=(companyId, shipmentId)=>api.get(`/intelligence/${companyId}/shipments/${shipmentId}/impact`).then(r=>r.data)
 export const getForecast=(id,horizon=30,productId=null)=>api.get(`/demand/forecast/${id}`,{params:{horizon,...(productId?{product_id:productId}:{})}}).then(r=>r.data)
 export const getRecommendations=id=>api.get(`/recommendations/${id}`).then(r=>r.data)
@@ -91,16 +91,16 @@ export const deleteSavedScenario = (companyId, scenarioId) =>
 // ── Transporter & Collaborative Disruption Endpoints ──────────
 export const registerTransporter = (payload) =>
   api.post('/v1/transporter/register', payload).then(r => r.data);
-export const getAssignedShipments = () =>
-  api.get('/v1/transporter/assigned-shipments').then(r => r.data);
+export const getAssignedShipments = (options = {}) =>
+  api.get('/v1/transporter/assigned-shipments', options).then(r => r.data);
 export const getShipmentLegs = (shipmentId) =>
   api.get(`/v1/transporter/shipments/${shipmentId}/legs`).then(r => r.data);
 export const getConsignorShipmentLegs = (shipmentId) =>
   api.get(`/shipments/${shipmentId}/legs`).then(r => r.data);
 export const reportLegDisruption = (shipmentId, legId, payload) =>
   api.post(`/v1/transporter/shipments/${shipmentId}/legs/${legId}/report-disruption`, payload).then(r => r.data);
-export const getRecentDisruptions = () =>
-  api.get('/v1/transporter/recent-disruptions').then(r => r.data);
+export const getRecentDisruptions = (options = {}) =>
+  api.get('/v1/transporter/recent-disruptions', options).then(r => r.data);
 
 export const getTransporterOrgs = () =>
   api.get('/v1/transporter/organizations').then(r => r.data);

@@ -14,6 +14,7 @@ from app.models.shipment_leg import ShipmentLeg
 from app.schemas.ml import RiskFactorOut, ShipmentListResponse, ShipmentRiskOut
 from app.services.model_training_service import get_active_shipment_models
 from app.services.collaborative_disruption_service import ensure_shipment_legs
+from app.services.shipment_lifecycle_service import compute_authoritative_shipment_contract
 from app.utils.logging_config import get_logger
 
 router = APIRouter(prefix="/api/shipments", tags=["shipments"])
@@ -217,25 +218,43 @@ def list_shipment_risk(
         prod_name = shipment.product.name if shipment.product else f"Product #{shipment.product_id}"
         dest_wh_name = shipment.destination_warehouse.name if shipment.destination_warehouse else shipment.destination
 
+        contract = compute_authoritative_shipment_contract(shipment, db)
+
         results.append(ShipmentRiskOut(
-            shipment_id=shipment.id,
-            external_shipment_id=shipment.external_shipment_id,
-            company_id=shipment.company_id,
+            shipment_id=contract["shipment_id"],
+            external_shipment_id=contract["external_shipment_id"],
+            shipment_reference=contract["shipment_reference"],
+            company_id=contract["sender_company_id"],
+            sender_company_id=contract["sender_company_id"],
+            sender_company_name=contract["sender_company_name"],
+            receiver_company_id=contract["receiver_company_id"],
+            receiver_company_name=contract["receiver_company_name"],
+            transporter_org_id=contract["transporter_org_id"],
+            transporter_name=contract["transporter_name"],
+            carrier=contract["transporter_name"],
+            shipment_status=contract["shipment_status"],
+            assignment_status=contract["assignment_status"],
+            active_leg_id=contract["active_leg_id"],
+            active_leg_sequence=contract["active_leg_sequence"],
+            total_leg_count=contract["total_leg_count"],
+            completed_leg_count=contract["completed_leg_count"],
+            baseline_eta=contract["baseline_eta"],
+            planned_delivery=contract["baseline_eta"],
+            current_eta=contract["current_eta"],
+            total_delay_hours=contract["total_delay_hours"],
+            destination_warehouse_id=contract["destination_warehouse_id"],
+            shipment_quantity=contract["shipment_quantity"],
+            quantity=contract["shipment_quantity"],
+            delivered_quantity=contract["delivered_quantity"],
+            last_updated_at=contract["last_updated_at"],
+            origin=contract["origin"],
+            destination=contract["destination"],
+            transport_mode=contract["transport_mode"],
             product_id=shipment.product_id,
             supplier_id=shipment.supplier_id,
-            origin=shipment.origin,
-            destination=shipment.destination,
-            carrier=shipment.carrier,
-            transport_mode=shipment.transport_mode,
-            receiver_company_id=shipment.receiver_company_id,
-            receiver_company_name=rec_name,
-            sender_company_name=sender_name,
-            assignment_status=shipment.assignment_status or "IN_TRANSIT",
-            current_eta=str(shipment.current_eta) if shipment.current_eta else str(shipment.planned_delivery),
-            order_date=str(shipment.order_date) if shipment.order_date else None,
-            planned_delivery=str(shipment.planned_delivery),
-            actual_delivery=str(shipment.actual_delivery) if shipment.actual_delivery else None,
-            is_completed=is_completed,
+            order_date=contract["order_date"],
+            actual_delivery=contract["actual_delivery"],
+            is_completed=contract["is_completed"],
             actual_was_delayed=actual_was_delayed,
             actual_delay_days=actual_delay_days,
             delay_probability=delay_prob,
@@ -243,10 +262,10 @@ def list_shipment_risk(
             expected_delay_days=expected_days,
             top_risk_factors=[RiskFactorOut(**f) for f in risk.get("top_risk_factors", [])],
             model_source=model_source,
-            quantity=float(shipment.quantity or 100.0),
-            weight_kg=float(shipment.weight_kg) if shipment.weight_kg else None,
+            weight_kg=contract["weight_kg"],
             product_name=prod_name,
-            destination_warehouse=dest_wh_name
+            destination_warehouse=dest_wh_name,
+            legs=contract["legs"]
         ))
 
     return ShipmentListResponse(
@@ -318,25 +337,43 @@ def get_shipment_risk(
     prod_name = shipment.product.name if shipment.product else f"Product #{shipment.product_id}"
     dest_wh_name = shipment.destination_warehouse.name if shipment.destination_warehouse else shipment.destination
 
+    contract = compute_authoritative_shipment_contract(shipment, db)
+
     return ShipmentRiskOut(
-        shipment_id=shipment.id,
-        external_shipment_id=shipment.external_shipment_id,
-        company_id=shipment.company_id,
+        shipment_id=contract["shipment_id"],
+        external_shipment_id=contract["external_shipment_id"],
+        shipment_reference=contract["shipment_reference"],
+        company_id=contract["sender_company_id"],
+        sender_company_id=contract["sender_company_id"],
+        sender_company_name=contract["sender_company_name"],
+        receiver_company_id=contract["receiver_company_id"],
+        receiver_company_name=contract["receiver_company_name"],
+        transporter_org_id=contract["transporter_org_id"],
+        transporter_name=contract["transporter_name"],
+        carrier=contract["transporter_name"],
+        shipment_status=contract["shipment_status"],
+        assignment_status=contract["assignment_status"],
+        active_leg_id=contract["active_leg_id"],
+        active_leg_sequence=contract["active_leg_sequence"],
+        total_leg_count=contract["total_leg_count"],
+        completed_leg_count=contract["completed_leg_count"],
+        baseline_eta=contract["baseline_eta"],
+        planned_delivery=contract["baseline_eta"],
+        current_eta=contract["current_eta"],
+        total_delay_hours=contract["total_delay_hours"],
+        destination_warehouse_id=contract["destination_warehouse_id"],
+        shipment_quantity=contract["shipment_quantity"],
+        quantity=contract["shipment_quantity"],
+        delivered_quantity=contract["delivered_quantity"],
+        last_updated_at=contract["last_updated_at"],
+        origin=contract["origin"],
+        destination=contract["destination"],
+        transport_mode=contract["transport_mode"],
         product_id=shipment.product_id,
         supplier_id=shipment.supplier_id,
-        origin=shipment.origin,
-        destination=shipment.destination,
-        carrier=shipment.carrier,
-        transport_mode=shipment.transport_mode,
-        receiver_company_id=shipment.receiver_company_id,
-        receiver_company_name=rec_name,
-        sender_company_name=sender_name,
-        assignment_status=shipment.assignment_status or "IN_TRANSIT",
-        current_eta=str(shipment.current_eta) if shipment.current_eta else str(shipment.planned_delivery),
-        order_date=str(shipment.order_date) if shipment.order_date else None,
-        planned_delivery=str(shipment.planned_delivery),
-        actual_delivery=str(shipment.actual_delivery) if shipment.actual_delivery else None,
-        is_completed=is_completed,
+        order_date=contract["order_date"],
+        actual_delivery=contract["actual_delivery"],
+        is_completed=contract["is_completed"],
         actual_was_delayed=actual_was_delayed,
         actual_delay_days=actual_delay_days,
         delay_probability=delay_prob,
@@ -344,10 +381,10 @@ def get_shipment_risk(
         expected_delay_days=expected_days,
         top_risk_factors=[RiskFactorOut(**f) for f in risk.get("top_risk_factors", [])],
         model_source=model_source,
-        quantity=float(shipment.quantity or 100.0),
-        weight_kg=float(shipment.weight_kg) if shipment.weight_kg else None,
+        weight_kg=contract["weight_kg"],
         product_name=prod_name,
-        destination_warehouse=dest_wh_name
+        destination_warehouse=dest_wh_name,
+        legs=contract["legs"]
     )
 
 
@@ -667,7 +704,7 @@ def complete_shipment_leg(
     next_leg = next((l for l in legs if l.sequence == target_leg.sequence + 1), None)
 
     if next_leg:
-        next_leg.status = "IN_TRANSIT"
+        next_leg.status = "ACTIVE"
         next_leg.scheduled_departure = now
         shipment.assignment_status = "IN_TRANSIT"
 
@@ -770,11 +807,11 @@ def confirm_shipment_delivery(
             "message": "Shipment delivery was already confirmed previously."
         }
 
-    # Strict lifecycle guard: Consignment must be in active transit, delayed, or arrived at destination
-    if shipment.assignment_status not in ("ARRIVED", "IN_TRANSIT", "DELAYED"):
+    # Strict lifecycle guard: Consignment MUST be ARRIVED before physical delivery confirmation and inward inspection
+    if shipment.assignment_status != "ARRIVED":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot confirm delivery: Consignment has invalid status '{shipment.assignment_status}'. Consignment must be ARRIVED, IN_TRANSIT, or DELAYED before goods-inward inspection."
+            detail=f"Cannot confirm delivery: Consignment has status '{shipment.assignment_status}'. Goods inward is only permitted when shipment status is ARRIVED (cargo must have arrived at facility gate)."
         )
 
     # When consignee confirms goods inward receipt at warehouse dock, complete all remaining transit legs

@@ -129,6 +129,23 @@ class ShipmentRiskOut(BaseModel):
     destination_warehouse: str | None = None
     legs: list[dict] | None = None
 
+    # Canonical authoritative contract fields
+    shipment_reference: str | None = None
+    sender_company_id: int | None = None
+    transporter_org_id: int | None = None
+    transporter_name: str | None = None
+    shipment_status: str | None = None
+    active_leg_id: int | None = None
+    active_leg_sequence: int | None = None
+    total_leg_count: int | None = None
+    completed_leg_count: int | None = None
+    baseline_eta: str | None = None
+    total_delay_hours: float | None = 0.0
+    destination_warehouse_id: int | None = None
+    shipment_quantity: float | None = None
+    delivered_quantity: float | None = 0.0
+    last_updated_at: str | None = None
+
 
 class ShipmentListResponse(BaseModel):
     model_config = {"protected_namespaces": ()}

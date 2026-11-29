@@ -90,6 +90,7 @@ export interface Shipment {
   legs: ShipmentLeg[];
   plannedDelivery: string;
   currentEta: string;
+  totalDelayHours?: number;
   status: ShipmentStatus;
   assignmentStatus?: string;
   inventoryRisk: RiskLevel;
