@@ -18,7 +18,7 @@ export default function Login() {
     const result = await login(email, password);
     setLoading(false);
     if (result.success) {
-      if (result.user?.role === 'transporter') {
+      if (result.user?.role === 'transporter' || result.user?.participant_role === 'transporter') {
         navigate('/transporter');
       } else {
         navigate('/');

@@ -79,15 +79,15 @@ export default function ReceiverDashboard({ company, user }) {
 
       // Inbound shipments: filter shipments strictly destined to this Receiver (Priority 3)
       const allShps = resShip?.shipments || [];
+      const isChennaiDemo = Boolean(company.is_demo === 1 && company.name?.toLowerCase().includes('chennai'));
       const inbound = allShps.filter(s => {
         // Multi-tenant inbound: explicitly destined for this receiver
         if (s.receiver_company_id === company.id) return true;
-        // Destined for receiver's warehouse or facility
-        if (s.destination_warehouse_id === 58 || (s.destination && s.destination.toLowerCase().includes('chennai'))) {
+        // Destined for demo Chennai warehouse / corridor consignments only for seeded demo Chennai tenant
+        if (isChennaiDemo && (s.destination_warehouse_id === 58 || (s.destination && s.destination.toLowerCase().includes('chennai')))) {
           return true;
         }
-        // Corridor consignments for Chennai Central Distribution
-        if (company.name?.toLowerCase().includes('chennai') && (s.external_shipment_id?.startsWith('SH-BLR-') || s.external_shipment_id?.startsWith('SH-GLR-'))) {
+        if (isChennaiDemo && (s.external_shipment_id?.startsWith('SH-BLR-') || s.external_shipment_id?.startsWith('SH-GLR-'))) {
           return true;
         }
         // Legacy DataCo procurement POs for Company 16
@@ -139,10 +139,18 @@ export default function ReceiverDashboard({ company, user }) {
         return fallback;
       });
 
-      // Pure DB-backed disruptions from backend API
+      // Pure DB-backed disruptions scoped to this receiver's inbound shipments
+      const inboundIds = new Set(inbound.map(s => s.shipment_id || s.id).filter(Boolean));
+      const inboundRefs = new Set(inbound.map(s => s.external_shipment_id).filter(Boolean));
       const uniqueDis = [];
       const seen = new Set();
       for (const d of (resDis || [])) {
+        const matchesInbound =
+          (d.shipment_id && inboundIds.has(d.shipment_id)) ||
+          (d.external_shipment_id && inboundRefs.has(d.external_shipment_id));
+        if (company?.is_demo !== 1 && !matchesInbound) {
+          continue;
+        }
         const key = `${d.external_shipment_id || d.shipment_id}-${d.delay_hours}-${d.disruption_reason}`;
         if (!seen.has(key)) {
           seen.add(key);
@@ -320,12 +328,12 @@ export default function ReceiverDashboard({ company, user }) {
           reference: ref,
           shipment_id: d.shipment_id,
           id: d.id,
-          destination: d.destination || 'Chennai Central DC (Warehouse #58)',
+          destination: d.destination || (company?.name ? `${company.name} DC` : 'Destination DC'),
           events: [],
           totalDelayHours: 0,
           primaryReason: d.disruption_reason || d.reason || 'Transit Disruption',
-          location: d.incident_location || d.location || 'Hosur Hub → Sriperumbudur Depot',
-          carrier_name: d.carrier_name || 'Karnataka-Tamil Nadu Express Logistics',
+          location: d.incident_location || d.location || 'Active Transit Corridor',
+          carrier_name: d.carrier_name || 'Assigned Carrier',
           rawDisruption: d
         };
       }
@@ -376,7 +384,7 @@ export default function ReceiverDashboard({ company, user }) {
             </span>
             <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>•</span>
             <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-              Tenant: {company?.name || 'Chennai Central Distribution'} (Warehouse ID: 58)
+              Tenant: {company?.name || 'Chennai Central Distribution'}{company?.is_demo === 1 && company?.name?.toLowerCase().includes('chennai') ? ' (Warehouse ID: 58)' : ''}
             </span>
           </div>
           <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
@@ -951,6 +959,26 @@ export default function ReceiverDashboard({ company, user }) {
             />
           </div>
         </div>
+
+        {/* Inline Delivery Receipt Feedback inside Inbound Table Section */}
+        {deliveryMsg && (
+          <div style={{
+            marginBottom: '16px',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            background: deliveryMsg.success ? 'rgba(56, 229, 163, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+            border: `1px solid ${deliveryMsg.success ? 'rgba(56, 229, 163, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
+            color: deliveryMsg.success ? '#38E5A3' : '#FF5A6B',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontSize: '12px',
+            fontWeight: 600
+          }}>
+            {deliveryMsg.success ? <CheckCircle2 size={16} /> : <AlertOctagon size={16} />}
+            <span>{deliveryMsg.message}</span>
+          </div>
+        )}
 
         {/* Inbound Freight Table */}
         <div style={{ overflowX: 'auto' }}>

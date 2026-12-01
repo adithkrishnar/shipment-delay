@@ -1,4 +1,4 @@
-from app.auth.deps import get_current_user
+from app.auth.deps import get_current_user, verify_company_access
 from app.models.user import User
 from datetime import date
 import json
@@ -16,8 +16,7 @@ router = APIRouter(prefix='/api/dashboard', tags=['dashboard'])
 
 @router.get('/{company_id}')
 def dashboard(company_id: int, db: Session=Depends(get_db), *, current_user: User=Depends(get_current_user)):
-    if not current_user.is_superuser and current_user.company_id != company_id:
-        raise HTTPException(403, "Not authorized to access this company's data")
+    verify_company_access(company_id, current_user)
     c = db.query(Company).filter(Company.id == company_id).first()
     if not c:
         raise HTTPException(404, 'Company not found')
@@ -113,8 +112,7 @@ def dashboard(company_id: int, db: Session=Depends(get_db), *, current_user: Use
 
 @router.get('/{company_id}/explain')
 def explain_dashboard(company_id: int, db: Session=Depends(get_db), *, current_user: User=Depends(get_current_user)):
-    if not current_user.is_superuser and current_user.company_id != company_id:
-        raise HTTPException(403, "Not authorized to access this company's data")
+    verify_company_access(company_id, current_user)
     data = dashboard(company_id, db, current_user=current_user)
     explanation = generate_situation_explanation(kpis=data.get('kpis', {}), risk_counts=data.get('shipment_risk_distribution', {}), inventory_summary=data.get('inventory_summary', {}), recommendations=data.get('top_recommendations', []))
     return {'explanation': explanation}

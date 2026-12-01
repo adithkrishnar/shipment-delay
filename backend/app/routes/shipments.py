@@ -648,7 +648,8 @@ def complete_shipment_leg(
             is_prime = (
                 (not shipment.transporter_org_id) or
                 (shipment.transporter_org_id == current_user.transporter_org_id) or
-                (shipment.carrier and current_user.carrier_name and shipment.carrier.strip().lower() in current_user.carrier_name.strip().lower())
+                (shipment.carrier and current_user.carrier_name and shipment.carrier.strip().lower() in current_user.carrier_name.strip().lower()) or
+                (not current_user.transporter_org_id and current_user.company_id and shipment.company_id == current_user.company_id)
             )
             is_leg_assigned = (
                 (target_leg.carrier_name and current_user.carrier_name and target_leg.carrier_name.strip().lower() in current_user.carrier_name.strip().lower()) or
@@ -773,6 +774,71 @@ def complete_shipment_leg(
     }
 
 
+def _resolve_or_create_destination_warehouse(db: Session, target_company_id: int, shipment: Shipment) -> Warehouse:
+    """Resolve destination warehouse for target_company_id, creating a primary warehouse if none exists."""
+    wh = None
+    if shipment.destination_warehouse_id:
+        wh = db.query(Warehouse).filter(Warehouse.id == shipment.destination_warehouse_id).first()
+    if not wh and shipment.destination:
+        wh = db.query(Warehouse).filter(
+            Warehouse.company_id == target_company_id,
+            Warehouse.name.ilike(f"%{shipment.destination}%")
+        ).first()
+    if not wh:
+        wh = db.query(Warehouse).filter(Warehouse.company_id == target_company_id).first()
+    if not wh:
+        company_row = db.query(Company).filter(Company.id == target_company_id).first()
+        default_name = shipment.destination or (f"{company_row.name} Central DC" if company_row else "Primary Distribution Center")
+        wh = Warehouse(company_id=target_company_id, name=default_name)
+        db.add(wh)
+        db.flush()
+    return wh
+
+
+def _resolve_or_provision_receiver_product(db: Session, target_company_id: int, source_prod: Product) -> int:
+    """Resolve matching product in receiver catalog, or provision it from source_prod when absent."""
+    if source_prod.company_id == target_company_id:
+        return source_prod.id
+
+    sku = source_prod.external_product_id.strip() if source_prod.external_product_id else ""
+    if sku:
+        matches = db.query(Product).filter(
+            Product.company_id == target_company_id,
+            Product.external_product_id == sku
+        ).all()
+        if len(matches) == 1:
+            return matches[0].id
+        if len(matches) > 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot confirm delivery: Ambiguous SKU '{sku}' ({len(matches)} matching products found in receiver catalog)."
+            )
+    else:
+        matches = db.query(Product).filter(
+            Product.company_id == target_company_id,
+            Product.name == source_prod.name
+        ).all()
+        if len(matches) == 1:
+            return matches[0].id
+        if len(matches) > 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot confirm delivery: Product name '{source_prod.name}' is ambiguous ({len(matches)} matching products found in receiver catalog)."
+            )
+
+    provisioned = Product(
+        company_id=target_company_id,
+        external_product_id=sku or f"SKU-RCV-{source_prod.id}",
+        name=source_prod.name,
+        category=source_prod.category,
+        unit_price=source_prod.unit_price,
+        unit_cost=source_prod.unit_cost,
+    )
+    db.add(provisioned)
+    db.flush()
+    return provisioned.id
+
+
 @router.post("/{shipment_id}/confirm-delivery")
 def confirm_shipment_delivery(
     shipment_id: int,
@@ -836,23 +902,14 @@ def confirm_shipment_delivery(
         shipment.assignment_status = "DELIVERED"
         shipment.actual_delivery = today_date
 
-        # Resolve destination warehouse
-        wh = None
-        if shipment.destination_warehouse_id:
-            wh = db.query(Warehouse).filter(Warehouse.id == shipment.destination_warehouse_id).first()
-        if not wh and shipment.destination:
-            wh = db.query(Warehouse).filter(
-                Warehouse.company_id == target_company_id,
-                Warehouse.name.ilike(f"%{shipment.destination}%")
-            ).first()
-        if not wh:
-            wh = db.query(Warehouse).filter(Warehouse.company_id == target_company_id).first()
+        # Resolve or create destination warehouse
+        wh = _resolve_or_create_destination_warehouse(db, target_company_id, shipment)
 
         # Increment inventory at destination warehouse
         received_qty = float((payload or {}).get("received_quantity") or shipment.quantity or 100.0)
         new_inv_level = received_qty
 
-        # Resolve product matching for destination company with strict unambiguous validation
+        # Resolve product matching for destination company, provisioning if receiver has no catalog entry yet
         if not shipment.product_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -866,48 +923,7 @@ def confirm_shipment_delivery(
                 detail=f"Cannot confirm delivery: Source product ID {shipment.product_id} not found."
             )
 
-        target_product_id = None
-        if source_prod.company_id == target_company_id:
-            # Same company shipment (internal warehouse movement)
-            target_product_id = source_prod.id
-        elif source_prod.external_product_id and source_prod.external_product_id.strip():
-            # Priority 5 Rule 1 & 2: Match by external product ID first.
-            # Do NOT fall back to name when external product ID exists but has no matching Receiver product.
-            sku = source_prod.external_product_id.strip()
-            matched_skus = db.query(Product).filter(
-                Product.company_id == target_company_id,
-                Product.external_product_id == sku
-            ).all()
-            if len(matched_skus) == 1:
-                target_product_id = matched_skus[0].id
-            elif len(matched_skus) > 1:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Cannot confirm delivery: Ambiguous SKU '{sku}' ({len(matched_skus)} matching products found in receiver catalog)."
-                )
-            else:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Cannot confirm delivery: SKU '{sku}' is not registered in the destination company's product catalog."
-                )
-        else:
-            # Priority 5 Rule 3 & 4: Source external product ID is missing; name-based matching permitted ONLY if exactly one matches
-            name_matches = db.query(Product).filter(
-                Product.company_id == target_company_id,
-                Product.name == source_prod.name
-            ).all()
-            if len(name_matches) == 1:
-                target_product_id = name_matches[0].id
-            elif len(name_matches) > 1:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Cannot confirm delivery: Product name '{source_prod.name}' is ambiguous ({len(name_matches)} matching products found in receiver catalog)."
-                )
-            else:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Cannot confirm delivery: Product name '{source_prod.name}' not found in destination company's product catalog."
-                )
+        target_product_id = _resolve_or_provision_receiver_product(db, target_company_id, source_prod)
 
         if wh:
             # Match inventory strictly by resolved target_product_id at this destination warehouse

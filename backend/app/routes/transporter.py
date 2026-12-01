@@ -193,6 +193,8 @@ def get_assigned_shipments(
         if current_user.transporter_org and current_user.transporter_org.name:
             org_name = current_user.transporter_org.name.strip().lower()
             conditions.append(Shipment.legs.any(func.lower(ShipmentLeg.carrier_name) == org_name))
+        if not current_user.transporter_org_id and current_user.company_id:
+            conditions.append(Shipment.company_id == current_user.company_id)
 
         if conditions:
             q = q.filter(or_(*conditions))
@@ -212,7 +214,8 @@ def get_assigned_shipments(
                 current_user.is_superuser or
                 (current_user.carrier_name and l["carrier_name"] and current_user.carrier_name.strip().lower() in l["carrier_name"].strip().lower()) or
                 (current_user.transporter_org and l["carrier_name"] and current_user.transporter_org.name.strip().lower() in l["carrier_name"].strip().lower()) or
-                (s.transporter_org_id and s.transporter_org_id == current_user.transporter_org_id)
+                (s.transporter_org_id and s.transporter_org_id == current_user.transporter_org_id) or
+                (not current_user.transporter_org_id and current_user.company_id and s.company_id == current_user.company_id)
             )
             leg_dict = dict(l)
             leg_dict["is_assigned_to_caller"] = is_caller
@@ -280,6 +283,7 @@ def get_shipment_legs_endpoint(
             is_assigned = (
                 (shipment.transporter_org_id and shipment.transporter_org_id == current_user.transporter_org_id) or
                 (shipment.carrier and shipment.carrier.strip().lower() == carrier_str) or
+                (not current_user.transporter_org_id and current_user.company_id and shipment.company_id == current_user.company_id) or
                 any(
                     (l.carrier_name and l.carrier_name.strip().lower() in (carrier_str, org_str))
                     for l in legs_check
@@ -306,7 +310,8 @@ def get_shipment_legs_endpoint(
             "status": l.status,
             "is_assigned_to_caller": (
                 l.carrier_name == current_user.carrier_name or
-                (current_user.transporter_org and l.carrier_name == current_user.transporter_org.name)
+                (current_user.transporter_org and l.carrier_name == current_user.transporter_org.name) or
+                (not current_user.transporter_org_id and current_user.company_id and shipment.company_id == current_user.company_id)
             ) if current_user.role == "transporter" else True
         }
         for l in legs
@@ -338,7 +343,8 @@ def update_assignment_status(
     if not current_user.is_superuser:
         is_assigned = (
             (shipment.transporter_org_id and shipment.transporter_org_id == current_user.transporter_org_id) or
-            (current_user.carrier_name and shipment.carrier and shipment.carrier.strip().lower() == current_user.carrier_name.strip().lower())
+            (current_user.carrier_name and shipment.carrier and shipment.carrier.strip().lower() == current_user.carrier_name.strip().lower()) or
+            (not current_user.transporter_org_id and current_user.company_id and shipment.company_id == current_user.company_id)
         )
         if not is_assigned:
             raise HTTPException(status_code=403, detail="Shipment is not assigned to your organization.")
@@ -649,17 +655,25 @@ def get_recent_disruptions(
                 (DisruptionReport.transporter_org_id == current_user.transporter_org_id) |
                 (Shipment.carrier == current_user.carrier_name)
             )
+        elif current_user.company_id:
+            q = q.filter(Shipment.company_id == current_user.company_id)
         else:
             q = q.filter(Shipment.carrier == current_user.carrier_name)
     elif current_user and not current_user.is_superuser:
-        # Company user sees reports for their company's shipments (as sender or receiver), plus benchmark demo corridors
-        q = q.filter(
-            (Shipment.company_id == current_user.company_id) |
-            (Shipment.receiver_company_id == current_user.company_id) |
-            (Shipment.external_shipment_id.like("SH-BLR-%")) |
-            (Shipment.external_shipment_id.like("DC-PO-%")) |
-            (Shipment.company_id.is_(None))
-        )
+        # Company user sees reports strictly for their company's shipments (as sender or receiver).
+        # Seeded demo companies (is_demo == 1) also see shared benchmark demo corridors.
+        caller_company = db.query(Company).filter(Company.id == current_user.company_id).first()
+        company_conditions = [
+            Shipment.company_id == current_user.company_id,
+            Shipment.receiver_company_id == current_user.company_id,
+        ]
+        if caller_company and caller_company.is_demo == 1:
+            company_conditions.extend([
+                Shipment.external_shipment_id.like("SH-BLR-%"),
+                Shipment.external_shipment_id.like("DC-PO-%"),
+                Shipment.company_id.is_(None),
+            ])
+        q = q.filter(or_(*company_conditions))
 
     reports = q.order_by(DisruptionReport.created_at.desc()).limit(30).all()
 
@@ -691,6 +705,8 @@ def get_recent_disruptions(
             "id": r.id,
             "shipment_id": r.shipment_id,
             "external_shipment_id": r.shipment.external_shipment_id if r.shipment else None,
+            "destination": r.shipment.destination if r.shipment else None,
+            "carrier_name": r.shipment.carrier if r.shipment else None,
             "leg_id": r.leg_id,
             "leg_sequence": r.leg.sequence if r.leg else 1,
             "leg_mode": r.leg.mode if r.leg else "ROAD",
@@ -714,7 +730,10 @@ def get_recent_disruptions(
     if not res:
         delay_q = db.query(ShipmentDelay).join(Shipment, Shipment.id == ShipmentDelay.shipment_id)
         if current_user.role != "transporter" and not current_user.is_superuser:
-            delay_q = delay_q.filter(Shipment.company_id == current_user.company_id)
+            delay_q = delay_q.filter(
+                (Shipment.company_id == current_user.company_id) |
+                (Shipment.receiver_company_id == current_user.company_id)
+            )
         delays = delay_q.order_by(ShipmentDelay.created_at.desc()).limit(15).all()
         for d in delays:
             h = d.delay_hours or 4.0
@@ -851,7 +870,11 @@ def report_shipment_delay(
                 (shipment.carrier.strip().lower() == current_user.carrier_name.strip().lower() or
                  current_user.carrier_name.strip().lower() in shipment.carrier.strip().lower())
             )
-            is_assigned = has_org_match or has_carrier_match
+            is_assigned = (
+                has_org_match or
+                has_carrier_match or
+                (not current_user.transporter_org_id and current_user.company_id and shipment.company_id == current_user.company_id)
+            )
             if not is_assigned:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,

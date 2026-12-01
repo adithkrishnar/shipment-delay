@@ -11,6 +11,25 @@ const getStoredToken = () => {
   }
 };
 
+const formatAuthError = (error, fallbackMessage) => {
+  if (!error.response) {
+    return error.message
+      ? `Unable to reach server (${error.message}). Verify the backend service is running.`
+      : "Unable to reach server. Verify the backend service is running.";
+  }
+  const { status, data } = error.response;
+  if (data?.detail) {
+    if (Array.isArray(data.detail)) {
+      return data.detail.map(d => d.msg).join(', ');
+    }
+    return String(data.detail);
+  }
+  if (status === 401) return "Incorrect email or password.";
+  if (status === 403) return "Access forbidden. You do not have permission for this action.";
+  if (status >= 500) return `Server error (HTTP ${status}). Please check backend logs.`;
+  return `${fallbackMessage} (HTTP ${status})`;
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     try {
@@ -30,6 +49,8 @@ export const AuthProvider = ({ children }) => {
         try {
           const userData = await getMe();
           setUser(userData);
+          sessionStorage.setItem('user', JSON.stringify(userData));
+          localStorage.setItem('user', JSON.stringify(userData));
         } catch (error) {
           console.error("Failed to restore session", error);
           setToken(null);
@@ -57,27 +78,23 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem('user', JSON.stringify(userData));
       return { success: true, user: userData };
     } catch (error) {
-      let errorMsg = "Login failed";
-      if (!error.response) {
-        errorMsg = "Unable to reach server. Please check network connection or API URL.";
-      } else if (error.response.status === 401) {
-        errorMsg = "Incorrect email or password.";
-      } else if (error.response.status === 403) {
-        errorMsg = "Access forbidden. CORS or authorization check failed.";
-      } else if (error.response.data?.detail) {
-        if (Array.isArray(error.response.data.detail)) {
-          errorMsg = error.response.data.detail.map(d => d.msg).join(', ');
-        } else {
-          errorMsg = error.response.data.detail;
-        }
-      }
-      return { success: false, error: errorMsg };
+      return { success: false, error: formatAuthError(error, "Login failed") };
     }
   };
 
-  const register = async (email, password, companyName) => {
+  const register = async (emailOrPayload, password, companyName, fullName, role) => {
     try {
-      const data = await apiRegister(email, password, companyName);
+      const payload = typeof emailOrPayload === 'object' && emailOrPayload !== null
+        ? emailOrPayload
+        : { email: emailOrPayload, password, companyName, fullName, role };
+
+      const data = await apiRegister(
+        payload.email,
+        payload.password,
+        payload.companyName,
+        payload.fullName,
+        payload.role
+      );
       setToken(data.access_token);
       sessionStorage.setItem('token', data.access_token);
       localStorage.setItem('token', data.access_token);
@@ -88,15 +105,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem('user', JSON.stringify(userData));
       return { success: true, user: userData };
     } catch (error) {
-      let errorMsg = "Registration failed";
-      if (error.response?.data?.detail) {
-        if (Array.isArray(error.response.data.detail)) {
-          errorMsg = error.response.data.detail.map(d => d.msg).join(', ');
-        } else {
-          errorMsg = error.response.data.detail;
-        }
-      }
-      return { success: false, error: errorMsg };
+      return { success: false, error: formatAuthError(error, "Registration failed") };
     }
   };
 

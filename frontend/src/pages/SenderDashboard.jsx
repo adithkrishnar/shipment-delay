@@ -2,14 +2,16 @@ import React, { useEffect, useState, useMemo } from 'react';
 import {
   Truck, Package, Clock, AlertTriangle, CheckCircle2, MapPin,
   Calendar, ArrowRight, ChevronRight, RefreshCw, Plus, Search,
-  Building2, ShieldCheck, Layers, Filter, X, Navigation
+  Building2, ShieldCheck, Layers, Filter, X, Navigation, UserPlus, Users
 } from 'lucide-react';
 import {
   getShipments,
   getRecentDisruptions,
   createShipment,
   getTransporterOrgs,
-  getCompanies
+  getCompanies,
+  createTransporterEmployee,
+  getCompanyTransporters
 } from '../services/api';
 import MultiLegDemo from '../components/MultiLegDemo';
 import Loader from '../components/Loader';
@@ -33,6 +35,19 @@ export default function SenderDashboard({ company, user }) {
   const [allCompanies, setAllCompanies] = useState([]);
   const [creating, setCreating] = useState(false);
   const [createMsg, setCreateMsg] = useState('');
+
+  // Create Transporter Employee Modal
+  const [showTransporterModal, setShowTransporterModal] = useState(false);
+  const [companyTransporters, setCompanyTransporters] = useState([]);
+  const [transporterForm, setTransporterForm] = useState({
+    full_name: '',
+    email: '',
+    password: '',
+    confirm_password: '',
+  });
+  const [creatingTransporter, setCreatingTransporter] = useState(false);
+  const [transporterError, setTransporterError] = useState('');
+  const [transporterSuccess, setTransporterSuccess] = useState('');
   const [formData, setFormData] = useState({
     external_shipment_id: '',
     receiver_company_id: '',
@@ -221,9 +236,10 @@ export default function SenderDashboard({ company, user }) {
     const shipmentRefs = new Set(shipmentsData.map(s => s.external_shipment_id || `SH-${s.shipment_id}`));
     return disruptions.filter(d => {
       const ref = d.external_shipment_id || (d.shipment_id ? `SH-${d.shipment_id}` : '');
-      return shipmentRefs.has(ref) || d.external_shipment_id === 'SH-BLR-2026-0001' || d.external_shipment_id === 'SH-BLR-2026-0002';
+      if (shipmentRefs.has(ref)) return true;
+      return company?.is_demo === 1 && (d.external_shipment_id === 'SH-BLR-2026-0001' || d.external_shipment_id === 'SH-BLR-2026-0002');
     });
-  }, [disruptions, shipmentsData]);
+  }, [disruptions, shipmentsData, company]);
 
   // Group multiple disruptions for the same shipment into a single authoritative alert
   const [expandedDelays, setExpandedDelays] = useState(() => new Set());
@@ -265,11 +281,13 @@ export default function SenderDashboard({ company, user }) {
     setCreateMsg('');
     try {
       const fallbackPid = shipmentsData[0]?.product_id || 1;
+      const isInHouse = formData.transporter_org_id === 'IN_HOUSE';
       const payload = {
         ...formData,
         product_id: fallbackPid,
         receiver_company_id: formData.receiver_company_id ? parseInt(formData.receiver_company_id, 10) : null,
-        transporter_org_id: formData.transporter_org_id ? parseInt(formData.transporter_org_id, 10) : null,
+        transporter_org_id: (!isInHouse && formData.transporter_org_id) ? parseInt(formData.transporter_org_id, 10) : null,
+        carrier: isInHouse ? (company.name || 'In-House Fleet') : undefined,
       };
       await createShipment(company.id, payload);
       setCreateMsg('Outbound dispatch scheduled and assigned to carrier successfully!');
@@ -282,6 +300,77 @@ export default function SenderDashboard({ company, user }) {
       alert(err.response?.data?.detail || err.message || 'Creation failed');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const loadCompanyTransporters = async () => {
+    try {
+      const list = await getCompanyTransporters();
+      setCompanyTransporters(Array.isArray(list) ? list : []);
+    } catch (err) {
+      console.warn('Could not fetch company transporters:', err);
+    }
+  };
+
+  useEffect(() => {
+    if (showTransporterModal && company?.id) {
+      loadCompanyTransporters();
+    }
+  }, [showTransporterModal, company?.id]);
+
+  const handleCreateTransporterSubmit = async (e) => {
+    e.preventDefault();
+    setTransporterError('');
+    setTransporterSuccess('');
+
+    const fullName = transporterForm.full_name.trim();
+    const email = transporterForm.email.trim();
+    const password = transporterForm.password;
+    const confirmPassword = transporterForm.confirm_password;
+
+    if (fullName.length < 2) {
+      setTransporterError('Full name must be at least 2 characters.');
+      return;
+    }
+    if (!email || !email.includes('@') || !email.split('@')[1]?.includes('.')) {
+      setTransporterError('Please enter a valid email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setTransporterError('Password must be at least 6 characters long.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setTransporterError('Passwords do not match.');
+      return;
+    }
+
+    setCreatingTransporter(true);
+    try {
+      const created = await createTransporterEmployee({
+        full_name: fullName,
+        email,
+        password,
+      });
+      setTransporterSuccess(
+        `Transporter employee ${created.full_name} (${created.email}) created under ${created.company_name || company?.name}.`
+      );
+      setTransporterForm({ full_name: '', email: '', password: '', confirm_password: '' });
+      await loadCompanyTransporters();
+    } catch (err) {
+      let msg = 'Failed to create transporter employee.';
+      if (!err.response) {
+        msg = err.message ? `Network error: ${err.message}` : 'Unable to connect to backend server.';
+      } else if (err.response.data?.detail) {
+        msg = Array.isArray(err.response.data.detail)
+          ? err.response.data.detail.map(d => d.msg).join(', ')
+          : String(err.response.data.detail);
+      } else {
+        msg = `Server returned HTTP ${err.response.status}`;
+      }
+      setTransporterError(msg);
+    } finally {
+      setCreatingTransporter(false);
     }
   };
 
@@ -338,13 +427,24 @@ export default function SenderDashboard({ company, user }) {
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <SyncStatusBar
             connectionStatus={connectionStatus}
             lastSyncTime={lastSyncTime}
             isSyncing={isSyncing}
             onRefresh={triggerSync}
           />
+          <button
+            className="btn-secondary"
+            onClick={() => {
+              setTransporterError('');
+              setTransporterSuccess('');
+              setShowTransporterModal(true);
+            }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', padding: '8px 14px' }}
+          >
+            <UserPlus size={15} /> Create Transporter Employee
+          </button>
           <button 
             className="btn-primary" 
             onClick={() => setShowCreateModal(true)}
@@ -926,6 +1026,7 @@ export default function SenderDashboard({ company, user }) {
                   style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-base)', border: '1px solid var(--border-default)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }}
                 >
                   <option value="">-- Select Eligible Transporter Partner --</option>
+                  <option value="IN_HOUSE">{company?.name || 'Company'} (In-House Transporter Fleet)</option>
                   {transporterOrgs.map(org => (
                     <option key={org.id} value={org.id}>{org.name} ({org.carrier_code})</option>
                   ))}
@@ -951,6 +1052,187 @@ export default function SenderDashboard({ company, user }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Create Transporter Employee Modal ── */}
+      {showTransporterModal && (
+        <div style={{
+          position: 'fixed', inset: 0, zIndex: 1000,
+          backgroundColor: 'rgba(4, 8, 16, 0.78)', backdropFilter: 'blur(4px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+        }}>
+          <div style={{
+            background: 'var(--bg-surface-1)', border: '1px solid var(--border-default)',
+            borderRadius: '10px', width: '100%', maxWidth: '520px', padding: '24px',
+            boxShadow: '0 20px 40px rgba(0,0,0,0.6)', maxHeight: '90vh', overflowY: 'auto'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <UserPlus size={18} color="var(--accent-primary)" /> Create Transporter Employee
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowTransporterModal(false)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div style={{
+              padding: '10px 12px',
+              background: 'rgba(94, 107, 255, 0.08)',
+              border: '1px solid rgba(94, 107, 255, 0.25)',
+              borderRadius: '6px',
+              marginBottom: '16px',
+              fontSize: '12px',
+              color: 'var(--text-secondary)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px'
+            }}>
+              <span>Employer Company: <strong style={{ color: 'var(--text-primary)' }}>{company?.name}</strong></span>
+              <span style={{ fontFamily: 'JetBrains Mono', fontSize: '11px', color: '#FF9F43' }}>ROLE: TRANSPORTER</span>
+            </div>
+
+            {transporterSuccess && (
+              <div style={{
+                padding: '10px 12px',
+                background: 'rgba(56, 229, 163, 0.1)',
+                border: '1px solid rgba(56, 229, 163, 0.3)',
+                color: '#38E5A3',
+                borderRadius: '6px',
+                marginBottom: '14px',
+                fontSize: '13px',
+                fontWeight: 600
+              }}>
+                ✓ {transporterSuccess}
+              </div>
+            )}
+
+            {transporterError && (
+              <div role="alert" style={{
+                padding: '10px 12px',
+                background: 'rgba(255, 90, 107, 0.1)',
+                border: '1px solid rgba(255, 90, 107, 0.3)',
+                color: '#FF5A6B',
+                borderRadius: '6px',
+                marginBottom: '14px',
+                fontSize: '12.5px'
+              }}>
+                {transporterError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateTransporterSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div>
+                <label htmlFor="emp-fullname" style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                  Full Name *
+                </label>
+                <input
+                  id="emp-fullname"
+                  type="text"
+                  required
+                  placeholder="e.g. Rajesh Kumar"
+                  value={transporterForm.full_name}
+                  onChange={e => setTransporterForm({ ...transporterForm, full_name: e.target.value })}
+                  style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-base)', border: '1px solid var(--border-default)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="emp-email" style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                  Employee Email Address *
+                </label>
+                <input
+                  id="emp-email"
+                  type="email"
+                  required
+                  placeholder="transporter@company.com"
+                  value={transporterForm.email}
+                  onChange={e => setTransporterForm({ ...transporterForm, email: e.target.value })}
+                  style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-base)', border: '1px solid var(--border-default)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div>
+                  <label htmlFor="emp-password" style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                    Password *
+                  </label>
+                  <input
+                    id="emp-password"
+                    type="password"
+                    required
+                    placeholder="Min. 6 characters"
+                    value={transporterForm.password}
+                    onChange={e => setTransporterForm({ ...transporterForm, password: e.target.value })}
+                    style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-base)', border: '1px solid var(--border-default)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="emp-confirm-password" style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                    Confirm Password *
+                  </label>
+                  <input
+                    id="emp-confirm-password"
+                    type="password"
+                    required
+                    placeholder="Re-enter password"
+                    value={transporterForm.confirm_password}
+                    onChange={e => setTransporterForm({ ...transporterForm, confirm_password: e.target.value })}
+                    style={{ width: '100%', padding: '8px 10px', background: 'var(--bg-base)', border: '1px solid var(--border-default)', borderRadius: '6px', color: 'var(--text-primary)', fontSize: '13px' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setShowTransporterModal(false)}
+                  style={{ padding: '8px 16px', fontSize: '13px' }}
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={creatingTransporter}
+                  style={{ padding: '8px 18px', fontSize: '13px' }}
+                >
+                  {creatingTransporter ? 'Creating Employee...' : 'Create Transporter Account'}
+                </button>
+              </div>
+            </form>
+
+            {companyTransporters.length > 0 && (
+              <div style={{ marginTop: '20px', paddingTop: '14px', borderTop: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Users size={13} /> Existing Transporter Employees ({companyTransporters.length})
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '140px', overflowY: 'auto' }}>
+                  {companyTransporters.map(emp => (
+                    <div key={emp.id} style={{
+                      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                      padding: '8px 10px', background: 'var(--bg-base)', borderRadius: '6px',
+                      border: '1px solid var(--border-subtle)', fontSize: '12px'
+                    }}>
+                      <div>
+                        <div style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{emp.full_name || emp.email}</div>
+                        <div style={{ color: 'var(--text-tertiary)', fontSize: '11px', fontFamily: 'JetBrains Mono' }}>{emp.email}</div>
+                      </div>
+                      <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: 'rgba(255, 159, 67, 0.14)', color: '#FF9F43', fontWeight: 700 }}>
+                        TRANSPORTER
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

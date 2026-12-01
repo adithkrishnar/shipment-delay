@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.auth.deps import get_current_user
+from app.auth.deps import get_current_user, verify_company_access
 from app.database import get_db
 from app.models import Company, Product, InventoryRecord, Sale, Warehouse
 from app.models.warehouse_transfer import WarehouseTransfer
@@ -40,8 +40,7 @@ router = APIRouter(prefix="/api/inventory", tags=["Inventory Intelligence"])
 
 
 def _verify_company_access(company_id: int, current_user: User, db: Session):
-    if not current_user.is_superuser and current_user.company_id != company_id:
-        raise HTTPException(status_code=403, detail="Not authorized to access this company's data")
+    verify_company_access(company_id, current_user)
     company = db.query(Company).filter(Company.id == company_id).first()
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")

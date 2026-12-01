@@ -1,4 +1,4 @@
-from app.auth.deps import get_current_user
+from app.auth.deps import get_current_user, verify_company_access
 from app.models.user import User
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -16,8 +16,7 @@ MIN_HISTORY_DAYS_FOR_FORECAST = 3
 
 @router.get('/forecast/{company_id}', response_model=DemandForecastResponse)
 def get_demand_forecast(company_id: int, product_id: int | None=Query(None, description='Limit to one product (internal id). Omit for all products.'), horizon: int=Query(7, description='Forecast horizon in days: 7, 30, 60, or 90.'), db: Session=Depends(get_db), *, current_user: User=Depends(get_current_user)):
-    if not current_user.is_superuser and current_user.company_id != company_id:
-        raise HTTPException(403, "Not authorized to access this company's data")
+    verify_company_access(company_id, current_user)
     company = db.query(Company).filter(Company.id == company_id).first()
     if not company:
         raise HTTPException(status_code=404, detail='Company not found.')

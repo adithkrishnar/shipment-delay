@@ -6,7 +6,7 @@ from app.database import get_db
 from app.models import Company, Product, Sale, Shipment, Supplier
 from app.schemas.company import CompanyCreate, CompanyOut, CompanySummaryOut
 from app.utils.logging_config import get_logger
-from app.auth.deps import get_current_user
+from app.auth.deps import get_current_user, verify_company_access
 from app.models.user import User
 router = APIRouter(prefix='/api/companies', tags=['companies'])
 logger = get_logger(__name__)
@@ -44,8 +44,7 @@ def create_company(payload: CompanyCreate, db: Session=Depends(get_db), *, curre
 
 @router.get('/{company_id}', response_model=CompanyOut)
 def get_company(company_id: int, db: Session=Depends(get_db), *, current_user: User=Depends(get_current_user)):
-    if not current_user.is_superuser and current_user.company_id != company_id:
-        raise HTTPException(403, "Not authorized to access this company's data")
+    verify_company_access(company_id, current_user)
     company = db.query(Company).filter(Company.id == company_id).first()
     if not company:
         raise HTTPException(status_code=404, detail='Company not found.')

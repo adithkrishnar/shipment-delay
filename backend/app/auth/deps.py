@@ -90,6 +90,11 @@ def verify_company_access(
     company_id: int,
     current_user: User = Depends(get_current_user),
 ) -> User:
+    if current_user.role == "transporter" and not current_user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Transporter accounts cannot access company inventory or analytics data",
+        )
     if not current_user.is_superuser and current_user.company_id != company_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, 

@@ -25,7 +25,12 @@ export const login = (username, password) => {
 };
 
 export const getMe = () => api.get('/v1/auth/me').then(r => r.data);
-export const register = (email, password, company_name) => api.post('/v1/auth/register', { email, password, company_name }).then(r => r.data);
+export const register = (email, password, company_name, full_name, role) =>
+  api.post('/v1/auth/register', { email, password, company_name, full_name, role }).then(r => r.data);
+export const createTransporterEmployee = (payload) =>
+  api.post('/v1/auth/create-transporter', payload).then(r => r.data);
+export const getCompanyTransporters = () =>
+  api.get('/v1/auth/company-transporters').then(r => r.data);
 export const getCompanies=()=>api.get('/companies').then(r=>r.data)
 export const seedDemo=()=>api.post('/demo/seed').then(r=>r.data)
 export const seedDemoMine=()=>api.post('/demo/seed_mine').then(r=>r.data)

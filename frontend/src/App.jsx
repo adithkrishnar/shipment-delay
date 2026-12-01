@@ -157,21 +157,21 @@ function MainApp() {
           <Route path="/register" element={<Register />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={isTransporter ? <TransporterPortal company={company} /> : <Overview company={company} />} />
-            <Route path="/transporter" element={<TransporterPortal company={company} />} />
-            <Route path="/inventory" element={isSender ? <Navigate to="/" replace /> : <Inventory company={company} />} />
-            <Route path="/products" element={isSender ? <Navigate to="/" replace /> : <Products company={company} />} />
-            <Route path="/demand" element={isSender ? <Navigate to="/" replace /> : <Demand company={company} />} />
-            <Route path="/replenishment" element={isSender ? <Navigate to="/" replace /> : <Replenishment company={company} />} />
-            <Route path="/delay-simulator" element={isSender ? <Navigate to="/" replace /> : <Simulator company={company} />} />
-            <Route path="/simulator" element={isSender ? <Navigate to="/" replace /> : <Simulator company={company} />} />
-            <Route path="/what-if" element={isSender ? <Navigate to="/" replace /> : <WhatIfLab company={company} />} />
-            <Route path="/recommendations" element={isSender ? <Navigate to="/" replace /> : <Recommendations company={company} />} />
-            <Route path="/insights" element={isSender ? <Navigate to="/" replace /> : <Insights company={company} />} />
-            <Route path="/data" element={<Data company={company} onCompanyChange={changeCompany} />} />
-            <Route path="/models" element={<Models company={company} />} />
-            <Route path="/shipments" element={<Shipments company={company} />} />
-            <Route path="/suppliers" element={isSender ? <Navigate to="/" replace /> : <Suppliers company={company} />} />
-            <Route path="/anomalies" element={isSender ? <Navigate to="/" replace /> : <Anomalies company={company} />} />
+            <Route path="/transporter" element={(isTransporter || user?.is_superuser) ? <TransporterPortal company={company} /> : <Navigate to="/" replace />} />
+            <Route path="/inventory" element={isTransporter ? <Navigate to="/transporter" replace /> : (isSender ? <Navigate to="/" replace /> : <Inventory company={company} />)} />
+            <Route path="/products" element={isTransporter ? <Navigate to="/transporter" replace /> : (isSender ? <Navigate to="/" replace /> : <Products company={company} />)} />
+            <Route path="/demand" element={isTransporter ? <Navigate to="/transporter" replace /> : (isSender ? <Navigate to="/" replace /> : <Demand company={company} />)} />
+            <Route path="/replenishment" element={isTransporter ? <Navigate to="/transporter" replace /> : (isSender ? <Navigate to="/" replace /> : <Replenishment company={company} />)} />
+            <Route path="/delay-simulator" element={isTransporter ? <Navigate to="/transporter" replace /> : (isSender ? <Navigate to="/" replace /> : <Simulator company={company} />)} />
+            <Route path="/simulator" element={isTransporter ? <Navigate to="/transporter" replace /> : (isSender ? <Navigate to="/" replace /> : <Simulator company={company} />)} />
+            <Route path="/what-if" element={isTransporter ? <Navigate to="/transporter" replace /> : (isSender ? <Navigate to="/" replace /> : <WhatIfLab company={company} />)} />
+            <Route path="/recommendations" element={isTransporter ? <Navigate to="/transporter" replace /> : (isSender ? <Navigate to="/" replace /> : <Recommendations company={company} />)} />
+            <Route path="/insights" element={isTransporter ? <Navigate to="/transporter" replace /> : (isSender ? <Navigate to="/" replace /> : <Insights company={company} />)} />
+            <Route path="/data" element={isTransporter ? <Navigate to="/transporter" replace /> : <Data company={company} onCompanyChange={changeCompany} />} />
+            <Route path="/models" element={isTransporter ? <Navigate to="/transporter" replace /> : <Models company={company} />} />
+            <Route path="/shipments" element={isTransporter ? <Navigate to="/transporter" replace /> : <Shipments company={company} />} />
+            <Route path="/suppliers" element={isTransporter ? <Navigate to="/transporter" replace /> : (isSender ? <Navigate to="/" replace /> : <Suppliers company={company} />)} />
+            <Route path="/anomalies" element={isTransporter ? <Navigate to="/transporter" replace /> : (isSender ? <Navigate to="/" replace /> : <Anomalies company={company} />)} />
             <Route path="*" element={
               <div className="page animate-fade" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', minHeight: '60vh' }}>
                 <h1 style={{ fontSize: '48px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '16px' }}>404</h1>

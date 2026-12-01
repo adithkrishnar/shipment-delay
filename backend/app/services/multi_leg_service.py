@@ -53,7 +53,8 @@ def analyze_multi_leg_shipment(
             is_assigned = (
                 not cand.transporter_org_id or
                 (cand.transporter_org_id == current_user.transporter_org_id) or
-                (cand.carrier and current_user.carrier_name and cand.carrier.strip().lower() in current_user.carrier_name.strip().lower())
+                (cand.carrier and current_user.carrier_name and cand.carrier.strip().lower() in current_user.carrier_name.strip().lower()) or
+                (not current_user.transporter_org_id and current_user.company_id and cand.company_id == current_user.company_id)
             )
             if is_assigned:
                 shipment = cand

@@ -3,7 +3,7 @@ from datetime import datetime, date
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from app.auth.deps import get_current_user
+from app.auth.deps import get_current_user, verify_company_access
 from app.models.user import User
 from app.database import get_db
 from app.models import Company, Warehouse, Product, InventoryRecord
@@ -33,8 +33,7 @@ def recommendations(
     *,
     current_user: User = Depends(get_current_user),
 ):
-    if not current_user.is_superuser and current_user.company_id != company_id:
-        raise HTTPException(403, "Not authorized to access this company's data")
+    verify_company_access(company_id, current_user)
     if not db.query(Company).filter(Company.id == company_id).first():
         raise HTTPException(404, "Company not found")
 
@@ -84,8 +83,7 @@ def approve_action(
     *,
     current_user: User = Depends(get_current_user),
 ):
-    if not current_user.is_superuser and current_user.company_id != company_id:
-        raise HTTPException(403, "Not authorized to approve actions for this company")
+    verify_company_access(company_id, current_user)
     if not db.query(Company).filter(Company.id == company_id).first():
         raise HTTPException(404, "Company not found")
 
@@ -256,8 +254,7 @@ def get_action_approvals(
     *,
     current_user: User = Depends(get_current_user),
 ):
-    if not current_user.is_superuser and current_user.company_id != company_id:
-        raise HTTPException(403, "Not authorized to access this company's approvals")
+    verify_company_access(company_id, current_user)
 
     approvals = (
         db.query(ActionApproval)

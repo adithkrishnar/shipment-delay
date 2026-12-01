@@ -52,6 +52,12 @@ export default function Sidebar() {
         ]
       },
       {
+        label: 'Inventory Intelligence',
+        links: [
+          ['/demand', 'Consumption & Demand Forecasts', TrendingUp],
+        ]
+      },
+      {
         label: 'System',
         links: [
           ['/data', 'Warehouse Data & Imports', UploadCloud],
