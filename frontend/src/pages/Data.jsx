@@ -121,6 +121,11 @@ export default function Data({ company, onCompanyChange }) {
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: '20px' }}>
               Loading the demonstration dataset will populate your tenant with the <strong>Horizon Electronics</strong> catalog (15 SKUs, 2 distribution centers, and 3 years of daily demand history). This replaces any current operational records.
             </p>
+            {error && (
+              <div role="alert" style={{ padding: '10px 12px', marginBottom: '16px', background: 'rgba(255, 90, 107, 0.1)', border: '1px solid rgba(255, 90, 107, 0.35)', borderRadius: '6px', color: '#FF5A6B', fontSize: '12.5px' }}>
+                {error}
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
               <button className="btn-secondary" onClick={() => setShowDemoConfirm(false)} disabled={loadingDemo}>
                 Cancel
