@@ -363,10 +363,10 @@ def update_assignment_status(
                 "assignment_status": "ARRIVED",
                 "message": "Shipment arrival was already recorded previously. Awaiting receiver goods-inward inspection."
             }
-        if shipment.assignment_status not in ["IN_TRANSIT", "DELAYED"]:
+        if shipment.assignment_status not in ["ACCEPTED", "IN_TRANSIT", "DELAYED"]:
             raise HTTPException(
                 status_code=400,
-                detail=f"Cannot mark arrival from status {shipment.assignment_status}. Consignment must be IN_TRANSIT or DELAYED."
+                detail=f"Cannot mark arrival from status {shipment.assignment_status}. Consignment must be ACCEPTED, IN_TRANSIT or DELAYED."
             )
         shipment.assignment_status = "ARRIVED"
         # Mark all transit legs completed upon gate arrival
