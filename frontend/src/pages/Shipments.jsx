@@ -423,7 +423,8 @@ export default function Shipments({ company }) {
                  else if (statusUpper === 'IN_TRANSIT') { badgeClass = 'badge-info'; badgeText = 'IN TRANSIT'; }
 
                  const expectedStr = s.planned_delivery ? s.planned_delivery.split('T')[0] : '—';
-                 const delayStr = s.expected_delay_days ? `+${(s.expected_delay_days * 24).toFixed(0)}h` : (isDelayed ? '+16h' : '0h');
+                 const delayHrs = s.total_delay_hours != null ? Number(s.total_delay_hours) : (s.delay_hours != null ? Number(s.delay_hours) : (s.expected_delay_days ? Math.round(Number(s.expected_delay_days) * 24) : 0));
+                 const delayStr = delayHrs > 0 ? `+${delayHrs}h` : '0h';
 
                  const senderName = s.sender_company_name || company.name;
                  const receiverName = s.receiver_company_name || 'Destination DC';
@@ -569,7 +570,7 @@ export default function Shipments({ company }) {
 
                                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
                                     {(s.legs && s.legs.length > 0 ? s.legs : [
-                                      { id: 1, sequence: 1, mode: s.transport_mode || 'ROAD', origin: s.origin || 'Source Facility', destination: s.destination || 'Destination Facility', carrier_name: s.carrier || 'Assigned Carrier', status: s.assignment_status || 'IN_TRANSIT', delay_hours: isDelayed ? 16 : 0 }
+                                      { id: 1, sequence: 1, mode: s.transport_mode || 'ROAD', origin: s.origin || 'Source Facility', destination: s.destination || 'Destination Facility', carrier_name: s.carrier || 'Assigned Carrier', status: s.assignment_status || 'IN_TRANSIT', delay_hours: delayHrs }
                                     ]).map((leg, legIdx, allLegs) => {
                                       const isLegCompleted = leg.status === 'COMPLETED';
                                       const isLegActive = leg.status === 'IN_TRANSIT' || leg.status === 'DELAYED';
@@ -594,7 +595,7 @@ export default function Shipments({ company }) {
                                               <span style={{ fontSize: '11px', color: '#10B981', fontWeight: 600 }}>COMPLETED</span>
                                             ) : isLegDelayed ? (
                                               <span style={{ fontSize: '11px', color: 'var(--status-critical)', fontWeight: 600 }}>
-                                                DELAYED (+{leg.delay_hours || 4}h)
+                                                DELAYED (+{Number(leg.delay_hours || 0)}h)
                                               </span>
                                             ) : isLegActive ? (
                                               <span style={{ fontSize: '11px', color: 'var(--accent-primary)', fontWeight: 600 }}>IN TRANSIT</span>

@@ -116,6 +116,7 @@ export const AuthProvider = ({ children }) => {
     sessionStorage.removeItem('user');
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    localStorage.removeItem('supplyiq_company');
   };
 
   const value = {

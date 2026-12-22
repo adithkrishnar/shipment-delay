@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Truck, Package, Clock, AlertTriangle, CheckCircle2, MapPin,
   Calendar, ArrowRight, ChevronRight, RefreshCw, Plus, Search,
@@ -134,6 +135,9 @@ export default function SenderDashboard({ company, user }) {
       });
       setError(null);
     } catch (err) {
+      if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+        return;
+      }
       console.error('Error loading sender dashboard:', err);
       setError(err.response?.data?.detail || err.message);
     } finally {
@@ -231,15 +235,21 @@ export default function SenderDashboard({ company, user }) {
     });
   }, [shipmentsData, activeTab, searchQuery]);
 
-  // Operational delay alerts relevant to sender's shipments
+  // Operational delay alerts relevant to sender's active (non-delivered, non-cancelled) shipments
   const senderDelays = useMemo(() => {
-    const shipmentRefs = new Set(shipmentsData.map(s => s.external_shipment_id || `SH-${s.shipment_id}`));
+    const activeShipmentRefs = new Set(
+      shipmentsData
+        .filter(s => {
+          const st = (s.assignment_status || '').toUpperCase();
+          return st !== 'DELIVERED' && st !== 'CANCELLED' && !s.actual_delivery && !s.is_completed;
+        })
+        .map(s => s.external_shipment_id || `SH-${s.shipment_id}`)
+    );
     return disruptions.filter(d => {
       const ref = d.external_shipment_id || (d.shipment_id ? `SH-${d.shipment_id}` : '');
-      if (shipmentRefs.has(ref)) return true;
-      return company?.is_demo === 1 && (d.external_shipment_id === 'SH-BLR-2026-0001' || d.external_shipment_id === 'SH-BLR-2026-0002');
+      return activeShipmentRefs.has(ref);
     });
-  }, [disruptions, shipmentsData, company]);
+  }, [disruptions, shipmentsData]);
 
   // Group multiple disruptions for the same shipment into a single authoritative alert
   const [expandedDelays, setExpandedDelays] = useState(() => new Set());
@@ -1057,8 +1067,8 @@ export default function SenderDashboard({ company, user }) {
         </div>
       )}
 
-      {/* ── Create Transporter Employee Modal ── */}
-      {showTransporterModal && (
+      {/* ── Create Transporter Employee Modal (rendered via portal on document.body) ── */}
+      {showTransporterModal && createPortal(
         <div
           role="dialog"
           aria-modal="true"
@@ -1070,11 +1080,14 @@ export default function SenderDashboard({ company, user }) {
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
           }}
         >
-          <div style={{
-            background: 'var(--bg-surface-1)', border: '1px solid var(--border-default)',
-            borderRadius: '10px', width: '100%', maxWidth: '520px', padding: '24px',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.6)', maxHeight: '90vh', overflowY: 'auto'
-          }}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--bg-surface-1)', border: '1px solid var(--border-default)',
+              borderRadius: '10px', width: '100%', maxWidth: '520px', padding: '24px',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.6)', maxHeight: '90vh', overflowY: 'auto'
+            }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h2 id="create-transporter-title" style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <UserPlus size={18} color="var(--accent-primary)" /> Create Transporter Employee
@@ -1241,7 +1254,8 @@ export default function SenderDashboard({ company, user }) {
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -46,8 +46,11 @@ function MainApp() {
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
 
   const load = () => {
-    // Only load companies if user is authenticated
+    // Only load companies if user is authenticated; clear stale tenant state on logout
     if (!isAuthenticated) {
+      setCompanies([]);
+      setId(0);
+      setErr('');
       setLoading(false);
       return;
     }

@@ -36,12 +36,19 @@ export default function Inventory({ company }) {
     );
   }
 
+  const classifyStockoutRisk = (item) => {
+    if (item.stockout_risk === 'CRITICAL' || item.stockout_risk === 'HIGH') return item.stockout_risk;
+    if (item.warehouse_breakdown && item.warehouse_breakdown.some(w => Number(w.inventory_level) < 100)) return 'CRITICAL';
+    if (item.stockout_risk === 'MEDIUM') return 'MEDIUM';
+    return 'LOW';
+  };
+
   // Filter items
   const filtered = items.filter(item => {
     const matchesSearch = !search ||
       item.product_name.toLowerCase().includes(search.toLowerCase()) ||
       item.external_product_id.toLowerCase().includes(search.toLowerCase());
-    const matchesRisk = selectedRisk === 'ALL' || item.stockout_risk === selectedRisk;
+    const matchesRisk = selectedRisk === 'ALL' || classifyStockoutRisk(item) === selectedRisk;
     return matchesSearch && matchesRisk;
   });
 
@@ -64,9 +71,9 @@ export default function Inventory({ company }) {
     }
   };
 
-  const healthyCount = items.filter(x => x.stockout_risk === 'LOW' && (!x.warehouse_breakdown || !x.warehouse_breakdown.some(w => w.inventory_level < 100))).length;
-  const watchCount = items.filter(x => x.stockout_risk === 'MEDIUM').length;
-  const criticalCount = items.filter(x => x.stockout_risk === 'HIGH' || x.stockout_risk === 'CRITICAL' || (x.warehouse_breakdown && x.warehouse_breakdown.some(w => w.inventory_level < 100))).length;
+  const healthyCount = items.filter(x => classifyStockoutRisk(x) === 'LOW').length;
+  const watchCount = items.filter(x => classifyStockoutRisk(x) === 'MEDIUM').length;
+  const criticalCount = items.filter(x => ['HIGH', 'CRITICAL'].includes(classifyStockoutRisk(x))).length;
 
   return (
     <div className="page animate-fade" style={{ padding: '32px', maxWidth: '1440px', margin: '0 auto' }}>
@@ -190,7 +197,7 @@ export default function Inventory({ company }) {
                 cursor: 'pointer',
               }}
             >
-              {risk} {risk === 'CRITICAL' && `(${items.filter(x => x.stockout_risk === 'CRITICAL').length})`}
+              {risk} {risk === 'CRITICAL' && `(${items.filter(x => classifyStockoutRisk(x) === 'CRITICAL').length})`}
             </button>
           ))}
         </div>
@@ -242,7 +249,8 @@ export default function Inventory({ company }) {
             </thead>
             <tbody>
               {sorted.map(item => {
-                const isCrit = item.stockout_risk === 'CRITICAL' || item.stockout_risk === 'HIGH';
+                const riskTier = classifyStockoutRisk(item);
+                const isCrit = riskTier === 'CRITICAL' || riskTier === 'HIGH';
                 return (
                   <tr
                     key={item.product_id}
@@ -289,11 +297,11 @@ export default function Inventory({ company }) {
                           borderRadius: '4px',
                           fontSize: '11px',
                           fontWeight: 700,
-                          background: isCrit ? 'var(--status-critical-bg)' : item.stockout_risk === 'MEDIUM' ? 'var(--status-watch-bg)' : 'var(--status-healthy-bg)',
-                          color: isCrit ? 'var(--status-critical)' : item.stockout_risk === 'MEDIUM' ? 'var(--status-watch)' : 'var(--status-healthy)',
+                          background: isCrit ? 'var(--status-critical-bg)' : riskTier === 'MEDIUM' ? 'var(--status-watch-bg)' : 'var(--status-healthy-bg)',
+                          color: isCrit ? 'var(--status-critical)' : riskTier === 'MEDIUM' ? 'var(--status-watch)' : 'var(--status-healthy)',
                         }}
                       >
-                        {item.stockout_risk}
+                        {riskTier}
                       </span>
                     </td>
                     <td style={{ padding: '10px 16px' }}>

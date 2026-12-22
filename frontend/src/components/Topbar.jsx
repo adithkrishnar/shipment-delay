@@ -1,9 +1,16 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { LogOut } from 'lucide-react';
 
 export default function Topbar({ company, companies, onCompany }) {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
 
   return (
     <header className="topbar" role="banner">
@@ -105,8 +112,9 @@ export default function Topbar({ company, companies, onCompany }) {
               <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }} title={user.email}>{user.email}</span>
             </div>
             <button
+              type="button"
               className="btn-secondary"
-              onClick={logout}
+              onClick={handleLogout}
               aria-label="Log out"
             >
               <LogOut size={14} aria-hidden="true" />
