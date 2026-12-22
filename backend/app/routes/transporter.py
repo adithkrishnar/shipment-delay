@@ -481,7 +481,7 @@ def report_leg_disruption(
     shipment_id: int,
     leg_id: int,
     req: DisruptionReportRequest,
-    current_user: User = Depends(get_current_user_or_demo),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
@@ -519,12 +519,18 @@ def report_leg_disruption(
             target_leg and target_leg.carrier_name and
             (target_leg.carrier_name.strip().lower() in (carrier_str, org_str) or (carrier_str and carrier_str in target_leg.carrier_name.strip().lower()))
         )
+        shipment_carrier = (shipment.carrier or "").strip().lower()
+        revoked_from_caller = (
+            current_user.transporter_org_id is not None and
+            shipment.transporter_org_id is None and
+            shipment_carrier and
+            shipment_carrier not in (carrier_str, org_str)
+        )
         is_authorized = (
-            not shipment.transporter_org_id or
-            (shipment.transporter_org_id == current_user.transporter_org_id) or
-            (shipment.carrier and current_user.carrier_name and shipment.carrier.strip().lower() in current_user.carrier_name.strip().lower()) or
-            (current_user.company_id == shipment.company_id) or
-            is_leg_assigned
+            (shipment.transporter_org_id is not None and current_user.transporter_org_id is not None and shipment.transporter_org_id == current_user.transporter_org_id) or
+            (shipment.carrier and current_user.carrier_name and shipment_carrier == carrier_str) or
+            (not current_user.transporter_org_id and current_user.company_id is not None and current_user.company_id == shipment.company_id) or
+            (is_leg_assigned and not revoked_from_caller)
         )
         if not is_authorized:
             raise HTTPException(
@@ -638,7 +644,7 @@ def report_leg_disruption(
 
 @router.get("/recent-disruptions")
 def get_recent_disruptions(
-    current_user: User = Depends(get_current_user_or_demo),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
@@ -729,14 +735,25 @@ def get_recent_disruptions(
     # If no explicit DisruptionReport exists yet, synthesize from recent ShipmentDelay records
     if not res:
         delay_q = db.query(ShipmentDelay).join(Shipment, Shipment.id == ShipmentDelay.shipment_id)
-        if current_user.role != "transporter" and not current_user.is_superuser:
-            delay_q = delay_q.filter(
-                (Shipment.company_id == current_user.company_id) |
-                (Shipment.receiver_company_id == current_user.company_id)
-            )
+        if current_user and not current_user.is_superuser:
+            if current_user.role == "transporter":
+                if current_user.transporter_org_id:
+                    delay_q = delay_q.filter(
+                        (ShipmentDelay.transporter_org_id == current_user.transporter_org_id) |
+                        (Shipment.transporter_org_id == current_user.transporter_org_id)
+                    )
+                elif current_user.company_id:
+                    delay_q = delay_q.filter(Shipment.company_id == current_user.company_id)
+                else:
+                    delay_q = delay_q.filter(Shipment.carrier == current_user.carrier_name)
+            else:
+                delay_q = delay_q.filter(
+                    (Shipment.company_id == current_user.company_id) |
+                    (Shipment.receiver_company_id == current_user.company_id)
+                )
         delays = delay_q.order_by(ShipmentDelay.created_at.desc()).limit(15).all()
         for d in delays:
-            h = d.delay_hours or 4.0
+            h = float(d.delay_hours) if d.delay_hours is not None else 0.0
             stockout = h >= 12.0
             shortage = round(h * 3.2, 1) if stockout else 0.0
             cost_loss = round(shortage * 85.0 + (1500.0 if stockout else 0.0), 2)

@@ -46,6 +46,7 @@ def generate_recommendations(db: Session, company_id: int) -> List[Dict[str, Any
         sku_val = d.shipment.product.external_product_id if (d.shipment and d.shipment.product) else "SKU-BLR-101"
         prod_val = d.shipment.product.name if (d.shipment and d.shipment.product) else "Industrial IoT Telematics Controller"
 
+        reason_text = (d.disruption_reason or "transit disruption").lower().replace("_", " ")
         if is_critical:
             net_savings_val = max(0.0, loss - 450.0)
             roi_val = round((net_savings_val / 450.0) * 100) if 450.0 > 0 else 0
@@ -57,7 +58,7 @@ def generate_recommendations(db: Session, company_id: int) -> List[Dict[str, Any
                 "action": "Emergency Stock Transfer",
                 "action_type": "DISRUPTION_MITIGATION",
                 "reason": (
-                    f"Shipment {shipment_ref} is delayed by {delay_days} days due to {d.disruption_reason.lower().replace('_', ' ')}. "
+                    f"Shipment {shipment_ref} is delayed by {delay_days} days due to {reason_text}. "
                     f"Destination warehouse faces an estimated stockout shortage of {shortage:.0f} units, exposing {curr_sym}{loss:,.2f} in revenue loss and contract SLA penalties."
                 ),
                 "financial_impact": f"{curr_sym}{loss:,.2f}",
@@ -83,7 +84,7 @@ def generate_recommendations(db: Session, company_id: int) -> List[Dict[str, Any
                 "priority": "LOW",
                 "action": "Monitor Shipment",
                 "action_type": "DISRUPTION_MITIGATION",
-                "reason": f"Shipment {shipment_ref} is delayed by {delay_days} days due to {d.disruption_reason.lower().replace('_', ' ')}. Warehouse buffer stock is sufficient to absorb this delay.",
+                "reason": f"Shipment {shipment_ref} is delayed by {delay_days} days due to {reason_text}. Warehouse buffer stock is sufficient to absorb this delay.",
                 "financial_impact": f"{curr_sym}0.00",
                 "estimated_cost": 0.0,
                 "net_savings": 0.0,

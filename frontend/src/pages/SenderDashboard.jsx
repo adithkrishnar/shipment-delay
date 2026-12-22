@@ -435,6 +435,7 @@ export default function SenderDashboard({ company, user }) {
             onRefresh={triggerSync}
           />
           <button
+            type="button"
             className="btn-secondary"
             onClick={() => {
               setTransporterError('');
@@ -1058,18 +1059,24 @@ export default function SenderDashboard({ company, user }) {
 
       {/* ── Create Transporter Employee Modal ── */}
       {showTransporterModal && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 1000,
-          backgroundColor: 'rgba(4, 8, 16, 0.78)', backdropFilter: 'blur(4px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-        }}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-transporter-title"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowTransporterModal(false); }}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 9999,
+            backgroundColor: 'rgba(4, 8, 16, 0.78)', backdropFilter: 'blur(4px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+          }}
+        >
           <div style={{
             background: 'var(--bg-surface-1)', border: '1px solid var(--border-default)',
             borderRadius: '10px', width: '100%', maxWidth: '520px', padding: '24px',
             boxShadow: '0 20px 40px rgba(0,0,0,0.6)', maxHeight: '90vh', overflowY: 'auto'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <h2 id="create-transporter-title" style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <UserPlus size={18} color="var(--accent-primary)" /> Create Transporter Employee
               </h2>
               <button

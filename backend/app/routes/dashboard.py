@@ -25,26 +25,13 @@ def dashboard(company_id: int, db: Session=Depends(get_db), *, current_user: Use
     suppliers = analyze_suppliers(db, company_id)
     inv = company_inventory(db, company_id)
     risk_counts = {'LOW': 0, 'MEDIUM': 0, 'HIGH': 0, 'CRITICAL': 0}
-    try:
-        from app.services.model_training_service import get_active_shipment_models
-        from app.ml.shipment_delay import predict_shipment_risk_batch
-        import pandas as pd
-        clf, dur, entry = get_active_shipment_models(db, company_id)
-        if shipments:
-            supplier_ids = list({s.supplier_id for s in shipments[:200]})
-            suppliers_db = db.query(Supplier).filter(Supplier.id.in_(supplier_ids)).all()
-            sup_map = {sup.id: sup for sup in suppliers_db}
-            rows = []
-            for s in shipments[:200]:
-                sup = sup_map.get(s.supplier_id)
-                rows.append({'shipment_id': s.id, 'external_shipment_id': s.external_shipment_id, 'product_id': s.product_id, 'supplier_id': s.supplier_id, 'origin': s.origin, 'destination': s.destination, 'carrier': s.carrier, 'transport_mode': s.transport_mode, 'distance_km': s.distance_km, 'weight_kg': s.weight_kg, 'quantity': s.quantity, 'order_date': s.order_date, 'planned_delivery': s.planned_delivery, 'actual_delivery': None, 'supplier_lead_time_days': sup.lead_time_days if sup else None, 'supplier_reliability': sup.reliability if sup else None, 'supplier_cost_index': sup.cost_index if sup else None})
-            df = pd.DataFrame(rows)
-            batch_risks = predict_shipment_risk_batch(clf, dur, df)
-            for risk in batch_risks:
-                tier = risk['risk_tier']
-                risk_counts[tier] = risk_counts.get(tier, 0) + 1
-    except Exception:
-        entry = None
+    entry = None
+    for s in shipments:
+        status_val = (s.assignment_status or '').upper()
+        if status_val == 'DELAYED':
+            risk_counts['HIGH'] += 1
+        else:
+            risk_counts['LOW'] += 1
     has_inventory = db.query(InventoryRecord).filter(InventoryRecord.company_id == company_id).first() is not None
     total_inventory = sum((x['inventory_level'] for x in inv)) if has_inventory else 0
     products_db = db.query(Product).filter(Product.company_id == company_id).all()

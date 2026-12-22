@@ -338,11 +338,11 @@ export default function ReceiverDashboard({ company, user }) {
         };
       }
       groups[ref].events.push(d);
-      groups[ref].totalDelayHours = Math.max(groups[ref].totalDelayHours, d.delay_hours || 0);
+      groups[ref].totalDelayHours = Math.max(groups[ref].totalDelayHours, Number(d.delay_hours) || 0);
     }
     for (const ref in groups) {
       const g = groups[ref];
-      const sumDelays = g.events.reduce((acc, curr) => acc + (curr.delay_hours || 0), 0);
+      const sumDelays = g.events.reduce((acc, curr) => acc + (Number(curr.delay_hours) || 0), 0);
       if (sumDelays > g.totalDelayHours) {
         g.totalDelayHours = sumDelays;
       }
@@ -759,7 +759,14 @@ export default function ReceiverDashboard({ company, user }) {
                         Destination: {g.destination} • Linehaul Carrier: {g.carrier_name}
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '4px' }}>
-                        Potential Stockout Exposure: <span style={{ color: '#FF5A6B', fontWeight: 700 }}>₹171,600.00</span> • Prescribed Action: <span style={{ color: '#38E5A3', fontWeight: 600 }}>Emergency Stock Transfer from Hosur Hub (Net ROI: ₹167,400)</span>
+                        {g.rawDisruption?.estimated_cost_loss > 0 ? (
+                          <>Potential Stockout Exposure: <span style={{ color: '#FF5A6B', fontWeight: 700 }}>{g.rawDisruption.currency_symbol || '₹'}{Number(g.rawDisruption.estimated_cost_loss).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></>
+                        ) : (
+                          <span>Potential Stockout Exposure: <span style={{ color: 'var(--text-secondary)' }}>Insufficient inventory data</span></span>
+                        )}
+                        {g.rawDisruption?.prescribed_mitigation && (
+                          <> • Prescribed Action: <span style={{ color: '#38E5A3', fontWeight: 600 }}>{g.rawDisruption.prescribed_mitigation}</span></>
+                        )}
                       </div>
                     </div>
 

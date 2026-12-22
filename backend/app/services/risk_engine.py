@@ -4,41 +4,34 @@ import math
 import numpy as np
 from sqlalchemy.orm import Session
 from app.models import Company, Shipment, Supplier, Product
-from app.ml.shipment_delay import predict_shipment_risk
-from app.services.model_training_service import get_active_shipment_models
 from app.services.inventory_intelligence import analyze_product
 from app.services.live_intelligence import weather, news, live_risk_fusion
-import pandas as pd
 
 
 def shipment_context(db: Session, company_id: int, shipment_id: int) -> dict:
     shipment = db.query(Shipment).filter(Shipment.company_id == company_id, Shipment.id == shipment_id).first()
     if not shipment:
         raise ValueError("Shipment not found")
-    supplier = db.query(Supplier).filter(Supplier.id == shipment.supplier_id).first()
-    classifier, duration, entry = get_active_shipment_models(db, company_id)
-    row = pd.DataFrame([{
-        "shipment_id": shipment.id, "external_shipment_id": shipment.external_shipment_id, "product_id": shipment.product_id,
-        "supplier_id": shipment.supplier_id, "origin": shipment.origin, "destination": shipment.destination, "carrier": shipment.carrier,
-        "transport_mode": shipment.transport_mode, "distance_km": shipment.distance_km, "weight_kg": shipment.weight_kg,
-        "quantity": shipment.quantity, "order_date": shipment.order_date, "planned_delivery": shipment.planned_delivery,
-        "actual_delivery": None, "supplier_lead_time_days": supplier.lead_time_days if supplier else None,
-        "supplier_reliability": supplier.reliability if supplier else None, "supplier_cost_index": supplier.cost_index if supplier else None,
-    }])
-    risk = predict_shipment_risk(classifier, duration, row)
     product = db.query(Product).filter(Product.id == shipment.product_id).first()
-    
-    delay_prob = risk.get("delay_probability", 0)
-    
+
+    # Derive actual reported delay days (shipment-delay ML prediction deactivated per project scope)
+    delay_days = 0.0
+    if shipment.current_eta and shipment.planned_delivery:
+        day_diff = (shipment.current_eta - shipment.planned_delivery).days
+        if day_diff > 0:
+            delay_days = float(day_diff)
+    delay_prob = 0.0
+    risk = {
+        "risk_tier": "HIGH" if (shipment.assignment_status or "").upper() == "DELAYED" else "LOW",
+        "expected_delay_days": delay_days if delay_days > 0 else None,
+        "top_risk_factors": [],
+    }
+
     weather_res = weather(shipment.destination)
     news_res = news(shipment.destination)
     live_risk = live_risk_fusion(delay_prob, weather_res, news_res)
     live_risk_score = live_risk["live_risk_score"]
-    
-    delay_days = risk.get("expected_delay_days")
-    if delay_days is None and live_risk_score >= 0.5:
-        delay_days = 3.5
-        
+
     inv = analyze_product(db, company_id, shipment.product_id, delay_days or 0)
     
     stockout_risk = inv.get("stockout_risk", "LOW")

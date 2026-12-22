@@ -228,11 +228,13 @@ def test_suite_arrival_to_delivery_lifecycle_and_regression(fixtures):
         # TEST B: Receiver confirms 100 units. Verify all portals show DELIVERED.
         # -------------------------------------------------------------
         print("\n=== EXECUTING TEST B: Receiver confirms 100 units ===")
+        dest_wh_id = s0.destination_warehouse_id
         inv_before = db.query(InventoryRecord).filter(
             InventoryRecord.company_id == fixtures["comp_c_id"],
-            InventoryRecord.product_id == fixtures["prod_c_id"]
-        ).first()
-        initial_stock = float(inv_before.inventory_level)
+            InventoryRecord.product_id == fixtures["prod_c_id"],
+            InventoryRecord.warehouse_id == dest_wh_id,
+        ).order_by(InventoryRecord.date.desc()).first()
+        initial_stock = float(inv_before.inventory_level) if inv_before else 0.0
 
         res_deliv = confirm_shipment_delivery(
             shipment_id=shipment_id,
@@ -243,12 +245,13 @@ def test_suite_arrival_to_delivery_lifecycle_and_regression(fixtures):
         assert res_deliv["status"] == "DELIVERED"
         assert res_deliv["received_quantity"] == 100.0
 
-        # Verify inventory increased by exactly 100 units
+        # Verify inventory increased by exactly 100 units in the intended destination warehouse
         db.expire_all()
         inv_after = db.query(InventoryRecord).filter(
             InventoryRecord.company_id == fixtures["comp_c_id"],
-            InventoryRecord.product_id == fixtures["prod_c_id"]
-        ).first()
+            InventoryRecord.product_id == fixtures["prod_c_id"],
+            InventoryRecord.warehouse_id == dest_wh_id,
+        ).order_by(InventoryRecord.date.desc()).first()
         assert float(inv_after.inventory_level) == initial_stock + 100.0
 
         # Verify all portals show DELIVERED
@@ -331,8 +334,9 @@ def test_suite_arrival_to_delivery_lifecycle_and_regression(fixtures):
         db.expire_all()
         inv_after_repeat = db.query(InventoryRecord).filter(
             InventoryRecord.company_id == fixtures["comp_c_id"],
-            InventoryRecord.product_id == fixtures["prod_c_id"]
-        ).first()
+            InventoryRecord.product_id == fixtures["prod_c_id"],
+            InventoryRecord.warehouse_id == dest_wh_id,
+        ).order_by(InventoryRecord.date.desc()).first()
         assert float(inv_after_repeat.inventory_level) == stock_before_repeat, "CRITICAL: Duplicate delivery confirmation must NOT increment inventory twice!"
         print("✓ TEST E PASSED: Duplicate delivery confirmation was idempotent (0 additional stock).")
 

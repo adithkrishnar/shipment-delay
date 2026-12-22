@@ -153,14 +153,10 @@ export default function MultiLegDemo({ companyId, shipmentId }) {
              </div>
 
              <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '24px' }}>
-               <h3 style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', marginBottom: '16px' }}>PREDICTION DETAILS</h3>
+               <h3 style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', marginBottom: '16px' }}>DELAY SUMMARY</h3>
                <div className="flex-col">
                  <div className="flex-between">
-                   <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Historical ML delay probability</span>
-                   <strong style={{ fontSize: '13px' }}>{(data.delay_probability * 100).toFixed(1)}%</strong>
-                 </div>
-                 <div className="flex-between">
-                   <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Transport delay (Calculated)</span>
+                   <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Transport delay (Reported)</span>
                    <strong style={{ fontSize: '13px' }}>{data.total_transport_delay_hours}h</strong>
                  </div>
                  <div className="flex-between">

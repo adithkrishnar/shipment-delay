@@ -64,7 +64,7 @@ export default function Login() {
             The command dashboard for high-velocity supply networks.
           </h1>
           <p style={{ fontSize: '14px', color: '#9A9DA3', lineHeight: 1.6, marginBottom: '24px' }}>
-            Predict transit disruptions, quantify inventory consequence, and simulate contingency replenishment in real-time.
+            Monitor transit disruptions, quantify inventory consequence, and simulate contingency replenishment in real-time.
           </p>
 
           {/* Telemetry pill */}
@@ -96,7 +96,9 @@ export default function Login() {
               <label htmlFor="login-email" style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: '#9A9DA3', marginBottom: '6px' }}>Email address</label>
               <input
                 id="login-email"
+                name="email"
                 type="email"
+                autoComplete="email"
                 placeholder="operator@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -109,7 +111,9 @@ export default function Login() {
               <label htmlFor="login-password" style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: '#9A9DA3', marginBottom: '6px' }}>Password</label>
               <input
                 id="login-password"
+                name="password"
                 type="password"
+                autoComplete="current-password"
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -119,7 +123,7 @@ export default function Login() {
             </div>
 
             {error && (
-              <div style={{ padding: '10px 12px', background: 'rgba(255,90,107,0.08)', color: '#FF5A6B', border: '1px solid rgba(255,90,107,0.2)', borderRadius: '4px', fontSize: '12.5px' }}>
+              <div role="alert" style={{ padding: '10px 12px', background: 'rgba(255,90,107,0.08)', color: '#FF5A6B', border: '1px solid rgba(255,90,107,0.2)', borderRadius: '4px', fontSize: '12.5px' }}>
                 {error}
               </div>
             )}

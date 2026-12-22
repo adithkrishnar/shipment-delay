@@ -23,68 +23,58 @@ def _to_registry_out(entry: ModelRegistryEntry) -> ModelRegistryOut:
 async def train_base_model(db: Session=Depends(get_db), redis: ArqRedis=Depends(get_redis_pool), current_user: User = Depends(get_current_user)):
     if not current_user.is_superuser: raise HTTPException(403, "Only superusers can trigger base model training")
     """
-    Enqueue background jobs to train base demand and shipment models.
+    Enqueue background job to train base demand forecasting model.
+    Shipment-delay prediction training is deactivated per project scope.
     """
     demand_job = TrainingJob(job_type=JobType.BASE_DEMAND.value)
-    shipment_job = TrainingJob(job_type=JobType.BASE_SHIPMENT.value)
     db.add(demand_job)
-    db.add(shipment_job)
     db.commit()
     trained_sync = False
     if redis is not None:
         try:
             await redis.enqueue_job('train_base_demand', demand_job.id)
-            await redis.enqueue_job('train_base_shipment', shipment_job.id)
         except Exception as exc:
-            logger.warning("Redis worker queue unreachable (%s). Training base models synchronously...", exc)
+            logger.warning("Redis worker queue unreachable (%s). Training base demand model synchronously...", exc)
             trained_sync = True
     else:
         trained_sync = True
 
     if trained_sync:
-        from app.services.model_training_service import train_base_demand_model, train_base_shipment_models
+        from app.services.model_training_service import train_base_demand_model
         try:
             train_base_demand_model(db)
             demand_job.status = JobStatus.COMPLETED.value
         except Exception as e_d:
             logger.exception("Base demand model training failed: %s", e_d)
             demand_job.status = JobStatus.FAILED.value
-        try:
-            train_base_shipment_models(db)
-            shipment_job.status = JobStatus.COMPLETED.value
-        except Exception as e_s:
-            logger.exception("Base shipment model training failed: %s", e_s)
-            shipment_job.status = JobStatus.FAILED.value
         db.commit()
-    return {'message': 'Base model training executed/queued', 'jobs': [{'job_id': demand_job.id, 'type': demand_job.job_type, 'status': demand_job.status}, {'job_id': shipment_job.id, 'type': shipment_job.job_type, 'status': shipment_job.status}]}
+    return {'message': 'Base demand model training executed/queued', 'jobs': [{'job_id': demand_job.id, 'type': demand_job.job_type, 'status': demand_job.status}]}
 
 @router.post('/retrain/{company_id}')
 async def retrain_company_model(company_id: int, db: Session=Depends(get_db), redis: ArqRedis=Depends(get_redis_pool), current_user: User = Depends(get_current_user)):
     verify_company_access(company_id, current_user)
     """
-    Enqueue background jobs to train company-specific demand and shipment models.
+    Enqueue background job to train company-specific demand forecasting model.
+    Shipment-delay prediction training is deactivated per project scope.
     """
     company = db.query(Company).filter(Company.id == company_id).first()
     if not company:
         raise HTTPException(status_code=404, detail='Company not found.')
     demand_job = TrainingJob(company_id=company_id, job_type=JobType.DEMAND_RETRAIN.value)
-    shipment_job = TrainingJob(company_id=company_id, job_type=JobType.SHIPMENT_RETRAIN.value)
     db.add(demand_job)
-    db.add(shipment_job)
     db.commit()
     trained_sync = False
     if redis is not None:
         try:
             await redis.enqueue_job('train_demand_for_company', demand_job.id, company_id)
-            await redis.enqueue_job('train_shipment_for_company', shipment_job.id, company_id)
         except Exception as exc:
-            logger.warning("Redis worker queue unreachable (%s). Executing model training synchronously as fallback...", exc)
+            logger.warning("Redis worker queue unreachable (%s). Executing demand model training synchronously as fallback...", exc)
             trained_sync = True
     else:
         trained_sync = True
 
     if trained_sync:
-        from app.services.model_training_service import train_company_demand_model, train_company_shipment_models, ensure_company_has_a_model
+        from app.services.model_training_service import train_company_demand_model, ensure_company_has_a_model
         try:
             entry_d, reason_d = train_company_demand_model(db, company_id)
             if not entry_d:
@@ -100,17 +90,8 @@ async def retrain_company_model(company_id: int, db: Session=Depends(get_db), re
             demand_job.status = JobStatus.FAILED.value
             demand_job.error_message = str(e_d)
 
-        try:
-            clf_e, dur_e, reason_s = train_company_shipment_models(db, company_id)
-            shipment_job.status = JobStatus.COMPLETED.value
-            shipment_job.result = json.dumps({"reason": reason_s})
-        except Exception as e_s:
-            logger.exception("Synchronous shipment model training failed: %s", e_s)
-            shipment_job.status = JobStatus.FAILED.value
-            shipment_job.error_message = str(e_s)
-
         db.commit()
-    return {'message': 'Company model retraining executed/queued', 'jobs': [{'job_id': demand_job.id, 'type': demand_job.job_type, 'status': demand_job.status}, {'job_id': shipment_job.id, 'type': shipment_job.job_type, 'status': shipment_job.status}]}
+    return {'message': 'Company demand model retraining executed/queued', 'jobs': [{'job_id': demand_job.id, 'type': demand_job.job_type, 'status': demand_job.status}]}
 
 @router.get('/jobs/{job_id}', response_model=JobStatusResponse)
 def get_job_status(job_id: str, db: Session=Depends(get_db), *, current_user: User=Depends(get_current_user)):

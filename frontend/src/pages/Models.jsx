@@ -143,13 +143,6 @@ export default function Models({ company }) {
         >
           <Brain size={16} /> Demand Forecasting Engine (Gradient Boosting)
         </button>
-        <button
-          onClick={() => setActiveTab('delay')}
-          className={activeTab === 'delay' ? 'btn-primary' : 'btn-secondary'}
-          style={{ padding: '8px 18px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', borderRadius: 'var(--r-md)' }}
-        >
-          <Truck size={16} /> Shipment Delay Classifier (ROC-AUC: 0.750)
-        </button>
       </div>
 
       {activeTab === 'delay' ? (

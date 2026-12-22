@@ -85,15 +85,8 @@ def list_shipment_risk(
 
     limit_val = int(getattr(limit, 'default', limit)) if hasattr(limit, 'default') else int(limit or 100)
 
-    # Model resolution with resilient fallback
-    classifier, duration_model, clf_entry = None, None, None
-    model_source = "BASE_MODEL"
-    try:
-        classifier, duration_model, clf_entry = get_active_shipment_models(db, company_id)
-        if clf_entry:
-            model_source = clf_entry.model_source
-    except Exception as exc:
-        logger.info("Using baseline risk heuristics for company %d (%s)", company_id, exc)
+    # Shipment-delay ML prediction is deactivated per project scope; risk is derived strictly from reported status.
+    model_source = "REPORTED_STATUS"
 
     # Base filter: shipments where this company is either Sender (company_id) or Receiver (receiver_company_id)
     # Also includes corridor consignments explicitly destined for this company's facilities (e.g. Chennai Central DC / Warehouse 58)
@@ -143,44 +136,11 @@ def list_shipment_risk(
             shipments=[]
         )
 
-    # Batch prediction if models are active
-    batch_risks = []
-    if classifier and duration_model:
-        rows = []
-        for shipment, supplier in shipments_and_suppliers:
-            rows.append({
-                "shipment_id": shipment.id,
-                "external_shipment_id": shipment.external_shipment_id,
-                "product_id": shipment.product_id,
-                "supplier_id": shipment.supplier_id,
-                "origin": shipment.origin,
-                "destination": shipment.destination,
-                "carrier": shipment.carrier,
-                "transport_mode": shipment.transport_mode,
-                "distance_km": shipment.distance_km,
-                "weight_kg": shipment.weight_kg,
-                "quantity": shipment.quantity,
-                "order_date": shipment.order_date,
-                "planned_delivery": shipment.planned_delivery,
-                "actual_delivery": None,
-                "supplier_lead_time_days": supplier.lead_time_days if supplier else None,
-                "supplier_reliability": supplier.reliability if supplier else None,
-                "supplier_cost_index": supplier.cost_index if supplier else None
-            })
-        df_batch = pd.DataFrame(rows)
-        from app.ml.shipment_delay import predict_shipment_risk_batch
-        try:
-            batch_risks = predict_shipment_risk_batch(classifier, duration_model, df_batch)
-        except Exception:
-            logger.exception("Batch risk prediction fallback.")
-            batch_risks = [
-                {"delay_probability": 0.15, "risk_tier": "LOW", "expected_delay_days": None, "top_risk_factors": []}
-            ] * len(shipments_and_suppliers)
-    else:
-        # Default heuristic based on live assignment status and dates
-        batch_risks = [
-            {"delay_probability": 0.15, "risk_tier": "LOW", "expected_delay_days": None, "top_risk_factors": []}
-        ] * len(shipments_and_suppliers)
+    # Derive risk strictly from reported shipment status (no ML delay prediction)
+    batch_risks = [
+        {"delay_probability": 0.0, "risk_tier": "HIGH" if (shipment.assignment_status or "").upper() == "DELAYED" else "LOW", "expected_delay_days": None, "top_risk_factors": []}
+        for shipment, _ in shipments_and_suppliers
+    ]
 
     results = []
     for (shipment, _), risk in zip(shipments_and_suppliers, batch_risks):
@@ -293,23 +253,14 @@ def get_shipment_risk(
     if not shipment:
         raise HTTPException(status_code=404, detail="Shipment not found for this company.")
 
-    classifier, duration_model, clf_entry = None, None, None
-    model_source = "BASE_MODEL"
-    try:
-        classifier, duration_model, clf_entry = get_active_shipment_models(db, company_id)
-        if clf_entry:
-            model_source = clf_entry.model_source
-    except Exception:
-        pass
-
-    supplier = db.query(Supplier).filter(Supplier.id == shipment.supplier_id).first()
-    row_df = _row_to_single_df(shipment, supplier)
-    
-    if classifier and duration_model:
-        from app.ml.shipment_delay import predict_shipment_risk
-        risk = predict_shipment_risk(classifier, duration_model, row_df)
-    else:
-        risk = {"delay_probability": 0.15, "risk_tier": "LOW", "expected_delay_days": None, "top_risk_factors": []}
+    # Derive risk strictly from reported shipment status (no ML delay prediction)
+    model_source = "REPORTED_STATUS"
+    risk = {
+        "delay_probability": 0.0,
+        "risk_tier": "HIGH" if (shipment.assignment_status or "").upper() == "DELAYED" else "LOW",
+        "expected_delay_days": None,
+        "top_risk_factors": [],
+    }
 
     is_completed = shipment.actual_delivery is not None
     actual_was_delayed = None
@@ -905,8 +856,26 @@ def confirm_shipment_delivery(
         # Resolve or create destination warehouse
         wh = _resolve_or_create_destination_warehouse(db, target_company_id, shipment)
 
-        # Increment inventory at destination warehouse
-        received_qty = float((payload or {}).get("received_quantity") or shipment.quantity or 100.0)
+        # Resolve received quantity strictly (avoid treating explicit 0 as falsy fallback to 100.0)
+        raw_received = (payload or {}).get("received_quantity")
+        if raw_received is not None:
+            try:
+                received_qty = float(raw_received)
+            except (TypeError, ValueError):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="received_quantity must be a valid number."
+                )
+        elif shipment.quantity is not None:
+            received_qty = float(shipment.quantity)
+        else:
+            received_qty = 0.0
+
+        if received_qty < 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="received_quantity cannot be negative."
+            )
         new_inv_level = received_qty
 
         # Resolve product matching for destination company, provisioning if receiver has no catalog entry yet

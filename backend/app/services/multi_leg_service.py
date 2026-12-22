@@ -6,9 +6,6 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from app.models import Company, Shipment, Product, Supplier, User
 from app.services.inventory_intelligence import analyze_product
-from app.ml.shipment_delay import predict_shipment_risk
-from app.services.model_training_service import get_active_shipment_models
-from app.routes.shipments import _row_to_single_df
 
 def get_recommendation(risk_tier: str, stockout_risk: str, inventory_coverage_days: float) -> str:
     if risk_tier == "CRITICAL" and stockout_risk in ["CRITICAL", "HIGH"]:
@@ -69,13 +66,11 @@ def analyze_multi_leg_shipment(
         
     supplier = db.query(Supplier).filter(Supplier.id == shipment.supplier_id).first() if shipment.supplier_id else None
     
-    # Get ML models with resilient fallback
-    try:
-        classifier, duration_model, clf_entry = get_active_shipment_models(db, company_id)
-        row_df = _row_to_single_df(shipment, supplier)
-        ml_risk = predict_shipment_risk(classifier, duration_model, row_df)
-    except Exception:
-        ml_risk = {"risk_tier": "LOW", "delay_probability": 0.15}
+    # Derive base risk tier strictly from actual reported status (shipment-delay ML prediction deactivated)
+    ml_risk = {
+        "risk_tier": "HIGH" if (shipment.assignment_status or "").upper() == "DELAYED" else "LOW",
+        "delay_probability": 0.0,
+    }
     
     base_start = datetime.combine(shipment.order_date, datetime.min.time()) if shipment.order_date else datetime.now()
     

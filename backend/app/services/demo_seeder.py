@@ -266,9 +266,7 @@ def ensure_baseline_data_and_models(db: Session):
     from app.models import Company, Sale, ModelRegistryEntry
     from app.services.model_training_service import (
         MODEL_TYPE_DEMAND,
-        MODEL_TYPE_DELAY_CLASSIFIER,
         train_base_demand_model,
-        train_base_shipment_models,
     )
     
     # 1. Base demand model
@@ -282,16 +280,7 @@ def ensure_baseline_data_and_models(db: Session):
         except Exception as e:
             logger.warning("Could not auto-train base demand model on startup: %s", e)
 
-    # 2. Base shipment model
-    has_shipment = db.query(ModelRegistryEntry).filter(
-        ModelRegistryEntry.model_type == MODEL_TYPE_DELAY_CLASSIFIER
-    ).first()
-    if not has_shipment:
-        try:
-            logger.info("Initializing baseline shipment model on startup...")
-            train_base_shipment_models(db)
-        except Exception as e:
-            logger.warning("Could not auto-register base shipment model on startup: %s", e)
+    # 2. Shipment-delay ML prediction model auto-training is deactivated per project scope.
 
     # 3. Auto-seed datasets for companies if records are low
     from app.config import settings, BASE_DIR
