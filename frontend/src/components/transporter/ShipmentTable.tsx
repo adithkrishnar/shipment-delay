@@ -337,12 +337,12 @@ export function ShipmentTable({
                     )}
 
                     {/* Operational Action Rendering according to canonical lifecycle state:
-                        - IN_TRANSIT (or active DELAYED): Show "Mark Arrived"
+                        - ACCEPTED, IN_TRANSIT (or active DELAYED): Show "Mark Arrived"
                         - ARRIVED: Hide "Mark Arrived", Display "Awaiting Receiver Confirmation"
                         - DELIVERED: Hide "Mark Arrived", Display green "DELIVERED" badge
                         - CANCELLED: Hide all arrival and delivery actions
                     */}
-                    {(s.assignmentStatus === "IN_TRANSIT" || s.assignmentStatus === "DELAYED") && s.assignmentStatus !== "ARRIVED" && s.assignmentStatus !== "DELIVERED" && s.assignmentStatus !== "CANCELLED" && onMarkArrived && (
+                    {(s.assignmentStatus === "ACCEPTED" || s.assignmentStatus === "IN_TRANSIT" || s.assignmentStatus === "DELAYED") && s.assignmentStatus !== "ARRIVED" && s.assignmentStatus !== "DELIVERED" && s.assignmentStatus !== "CANCELLED" && onMarkArrived && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();

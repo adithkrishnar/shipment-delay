@@ -469,7 +469,7 @@ def create_shipment(
         destination=payload.get("destination") or "Chennai Central DC",
         carrier=carrier_name,
         transporter_org_id=transporter_org_id,
-        assignment_status="PENDING" if transporter_org_id else "ACCEPTED",
+        assignment_status="PENDING",
         transport_mode=(payload.get("transport_mode") or "ROAD").upper(),
         distance_km=float(payload.get("distance_km") or 360.0),
         weight_kg=float(payload.get("weight_kg") or 450.0),
