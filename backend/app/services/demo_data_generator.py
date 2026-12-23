@@ -261,8 +261,8 @@ def _generate_company(db: Session, config: dict) -> dict:
                 "product_id": product.id,
                 "warehouse_id": meta["warehouse"].id,
                 "date": d,
-                "inventory_level": round(inventory_level, 1),
-                "safety_stock": round(safety_stock, 1),
+                "inventory_level": float(round(inventory_level, 1)),
+                "safety_stock": float(round(safety_stock, 1)),
             })
 
     db.bulk_insert_mappings(Sale, sale_rows)
@@ -456,8 +456,8 @@ def seed_demo_for_company(db: Session, company_id: int) -> dict:
                 "product_id": product.id,
                 "warehouse_id": meta["warehouse"].id,
                 "date": d,
-                "inventory_level": round(inventory_level, 1),
-                "safety_stock": round(safety_stock, 1),
+                "inventory_level": float(round(inventory_level, 1)),
+                "safety_stock": float(round(safety_stock, 1)),
             })
 
     db.bulk_insert_mappings(Sale, sale_rows)
@@ -644,8 +644,8 @@ def seed_demo_for_company(db: Session, company_id: int) -> dict:
                 "product_id": product.id,
                 "warehouse_id": meta["warehouse"].id,
                 "date": d,
-                "inventory_level": round(inventory_level, 1),
-                "safety_stock": round(safety_stock, 1),
+                "inventory_level": float(round(inventory_level, 1)),
+                "safety_stock": float(round(safety_stock, 1)),
             })
 
     db.bulk_insert_mappings(Sale, sale_rows)
