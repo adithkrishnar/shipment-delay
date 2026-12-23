@@ -37,6 +37,7 @@ from app.models import (
     Shipment,
     Supplier,
     Warehouse,
+    WarehouseTransfer,
 )
 
 CATEGORY_POOL = {
@@ -296,6 +297,13 @@ def seed_demo_for_company(db: Session, company_id: int) -> dict:
         db.query(Shipment).filter(Shipment.destination_warehouse_id.in_(wh_ids)).update(
             {Shipment.destination_warehouse_id: None}, synchronize_session=False
         )
+        db.execute(
+            delete(WarehouseTransfer).where(
+                (WarehouseTransfer.source_warehouse_id.in_(wh_ids))
+                | (WarehouseTransfer.destination_warehouse_id.in_(wh_ids))
+            )
+        )
+    db.execute(delete(WarehouseTransfer).where(WarehouseTransfer.company_id == company_id))
     sup_ids = [row[0] for row in db.query(Supplier.id).filter(Supplier.company_id == company_id).all()]
     if sup_ids:
         db.query(Shipment).filter(Shipment.supplier_id.in_(sup_ids)).update(
@@ -477,6 +485,13 @@ def seed_demo_for_company(db: Session, company_id: int) -> dict:
         db.query(Shipment).filter(Shipment.destination_warehouse_id.in_(wh_ids)).update(
             {Shipment.destination_warehouse_id: None}, synchronize_session=False
         )
+        db.execute(
+            delete(WarehouseTransfer).where(
+                (WarehouseTransfer.source_warehouse_id.in_(wh_ids))
+                | (WarehouseTransfer.destination_warehouse_id.in_(wh_ids))
+            )
+        )
+    db.execute(delete(WarehouseTransfer).where(WarehouseTransfer.company_id == company_id))
     sup_ids = [row[0] for row in db.query(Supplier.id).filter(Supplier.company_id == company_id).all()]
     if sup_ids:
         db.query(Shipment).filter(Shipment.supplier_id.in_(sup_ids)).update(
