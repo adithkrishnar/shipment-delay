@@ -290,11 +290,16 @@ def generate_demo_companies(db: Session, reset: bool = True) -> list[dict]:
 
 def seed_demo_for_company(db: Session, company_id: int) -> dict:
     """Clear existing data for the given company and generate the Horizon Electronics demo data into it."""
-    # Delete existing data safely (detach inbound shipments referencing this company's warehouses first)
+    # Delete existing data safely (detach inbound/cross-company shipments referencing this company's warehouses or suppliers first)
     wh_ids = [row[0] for row in db.query(Warehouse.id).filter(Warehouse.company_id == company_id).all()]
     if wh_ids:
         db.query(Shipment).filter(Shipment.destination_warehouse_id.in_(wh_ids)).update(
             {Shipment.destination_warehouse_id: None}, synchronize_session=False
+        )
+    sup_ids = [row[0] for row in db.query(Supplier.id).filter(Supplier.company_id == company_id).all()]
+    if sup_ids:
+        db.query(Shipment).filter(Shipment.supplier_id.in_(sup_ids)).update(
+            {Shipment.supplier_id: None}, synchronize_session=False
         )
     db.execute(delete(Shipment).where(Shipment.company_id == company_id))
     db.execute(delete(InventoryRecord).where(InventoryRecord.company_id == company_id))
@@ -466,11 +471,16 @@ def seed_demo_for_company(db: Session, company_id: int) -> dict:
 
 def seed_demo_for_company(db: Session, company_id: int) -> dict:
     """Clear existing data for the given company and generate the Horizon Electronics demo data into it."""
-    # Delete existing data safely (detach inbound shipments referencing this company's warehouses first)
+    # Delete existing data safely (detach inbound/cross-company shipments referencing this company's warehouses or suppliers first)
     wh_ids = [row[0] for row in db.query(Warehouse.id).filter(Warehouse.company_id == company_id).all()]
     if wh_ids:
         db.query(Shipment).filter(Shipment.destination_warehouse_id.in_(wh_ids)).update(
             {Shipment.destination_warehouse_id: None}, synchronize_session=False
+        )
+    sup_ids = [row[0] for row in db.query(Supplier.id).filter(Supplier.company_id == company_id).all()]
+    if sup_ids:
+        db.query(Shipment).filter(Shipment.supplier_id.in_(sup_ids)).update(
+            {Shipment.supplier_id: None}, synchronize_session=False
         )
     db.execute(delete(Shipment).where(Shipment.company_id == company_id))
     db.execute(delete(InventoryRecord).where(InventoryRecord.company_id == company_id))
