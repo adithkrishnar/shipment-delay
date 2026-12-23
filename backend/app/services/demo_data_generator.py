@@ -305,7 +305,9 @@ def seed_demo_for_company(db: Session, company_id: int) -> dict:
     db.commit()
 
     company = db.query(Company).filter(Company.id == company_id).first()
-    config = COMPANY_CONFIGS[0]  # Horizon Electronics
+    config = dict(COMPANY_CONFIGS[0])  # Horizon Electronics
+    # Cap per-tenant synthetic demo history to 180 days so Render's 512 MB tier inserts fast without OOM/502
+    config["history_days"] = min(config["history_days"], 180)
     
     # Generate data using the config, but for the existing company
     rng = np.random.default_rng(config["seed"])
@@ -479,7 +481,9 @@ def seed_demo_for_company(db: Session, company_id: int) -> dict:
     db.commit()
 
     company = db.query(Company).filter(Company.id == company_id).first()
-    config = COMPANY_CONFIGS[0]  # Horizon Electronics
+    config = dict(COMPANY_CONFIGS[0])  # Horizon Electronics
+    # Cap per-tenant synthetic demo history to 180 days so Render's 512 MB tier inserts fast without OOM/502
+    config["history_days"] = min(config["history_days"], 180)
     
     # Generate data using the config, but for the existing company
     rng = np.random.default_rng(config["seed"])

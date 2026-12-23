@@ -71,13 +71,13 @@ def seed_mine_data(db: Session = Depends(get_db), current_user: User = Depends(g
     # 2. Train models specifically for this company now that it has sufficient data
     trained = []; errors = []
     
-    from app.services.model_training_service import train_company_demand_model
+    from app.services.model_training_service import ensure_company_has_a_model
     try:
-        dm, msg = train_company_demand_model(db, current_user.company_id)
+        dm = ensure_company_has_a_model(db, current_user.company_id)
         if dm:
             trained.append(dm.model_type)
     except Exception as exc:
-        logger.exception("Company demand model training failed")
+        logger.exception("Company demand model activation failed")
         errors.append({"model": "demand_forecast", "error": str(exc)})
         
     return {"status": "ok", "company": result, "trained_models": trained, "training_errors": errors}
